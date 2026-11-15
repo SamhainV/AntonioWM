@@ -99,7 +99,7 @@ static void select_client_events(Client *client)
 
 bool client_is_focus_candidate(const Client *client)
 {
-    if (client == NULL || (!client->accepts_input && !client->takes_focus)) {
+    if (client == NULL || client->destroyed || (!client->accepts_input && !client->takes_focus)) {
         return false;
     }
 
@@ -111,7 +111,7 @@ bool client_is_focus_candidate(const Client *client)
 
 bool client_is_taskbar_visible(const Client *client)
 {
-    if (client == NULL || client->skip_taskbar) {
+    if (client == NULL || client->destroyed || client->skip_taskbar) {
         return false;
     }
     return client->window_type == CLIENT_TYPE_NORMAL ||
@@ -670,6 +670,7 @@ void client_close(Client *client)
         send_protocol(client, wm.atoms.wm_delete_window);
     } else {
         XKillClient(wm.display, client->window);
+        wm.client_kill_pending = true;
     }
     XFlush(wm.display);
 }
@@ -690,55 +691,75 @@ static void restore_normal_geometry(Client *client)
     }
 }
 
-void client_unmanage(Client *client, bool destroyed)
+/* Remove resources and references only. Publication/focus is deliberately
+ * separate so a destruction burst cannot expose other dead clients to redraw. */
+static void forget_client(Client *client, bool destroyed)
 {
-    Client *replacement;
-    bool was_focused;
-
-    if (client == NULL) {
-        return;
-    }
-
-    /* A transient dialog returns focus to its visible parent, rather than
-     * whichever unrelated application happens to follow it in list order. */
-    replacement = client_find(client->transient_for);
-    if (replacement == client || !can_receive_focus(replacement)) {
-        replacement = next_mapped_client(client, 1);
-    }
-    if (replacement == client) {
-        replacement = NULL;
-    }
-    was_focused = wm.focused == client;
-
     mouse_cancel_drag(client);
     task_preview_client_forgotten(client, destroyed);
     if (!destroyed) {
         XUngrabButton(wm.display, AnyButton, AnyModifier, client->window);
     }
     desktop_forget_client(client);
-
     if (!destroyed) {
         restore_normal_geometry(client);
         XDeleteProperty(wm.display, client->window, wm.atoms.wm_state);
         ewmh_clear_client_properties(client);
     }
     decor_release(client, destroyed, false);
-
-    if (was_focused) {
-        wm.focused = NULL;
-    }
+    if (wm.focused == client) wm.focused = NULL;
     detach_client(client);
     free(client->title);
     icon_free(&client->taskbar_icon);
     free(client);
+}
+
+static Client *replacement_for(Client *client)
+{
+    Client *replacement = client_find(client->transient_for);
+    if (replacement == client || !can_receive_focus(replacement)) {
+        replacement = next_mapped_client(client, 1);
+    }
+    return replacement == client ? NULL : replacement;
+}
+
+void client_unmanage(Client *client, bool destroyed)
+{
+    Client *replacement;
+    bool was_focused;
+
+    if (client == NULL) return;
+    was_focused = wm.focused == client;
+    replacement = was_focused ? replacement_for(client) : NULL;
+    forget_client(client, destroyed);
     ewmh_update_client_list();
     ewmh_recalculate_workarea();
+    if (was_focused) client_focus(replacement, true);
+    else taskbar_update();
+}
 
-    if (was_focused) {
-        client_focus(replacement, true);
-    } else {
-        taskbar_update();
+/* All pending deaths have been marked before entering here. In particular,
+ * choose the surviving transient parent/fallback once, never a dying sibling. */
+void client_reap_destroyed(void)
+{
+    bool recover_focus = wm.focused != NULL && wm.focused->destroyed;
+    Client *replacement = recover_focus ? replacement_for(wm.focused) : NULL;
+    Client *client = wm.clients;
+    bool changed = false;
+
+    while (client != NULL) {
+        Client *next = client->next;
+        if (client->destroyed) {
+            forget_client(client, true);
+            changed = true;
+        }
+        client = next;
     }
+    if (!changed) return;
+    ewmh_update_client_list();
+    ewmh_recalculate_workarea();
+    if (recover_focus) client_focus(replacement, true);
+    else taskbar_update();
 }
 
 void client_cleanup_all(void)

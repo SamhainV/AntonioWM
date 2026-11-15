@@ -838,7 +838,7 @@ Pixmap thumbnail_snapshot(Client *client, unsigned int width, unsigned int heigh
     previous = XSetErrorHandler(snapshot_xerror);
     /* A client may disappear while its DestroyNotify is still queued. Keep
      * its visual and named backing store stable for this short transaction. */
-    XGrabServer(wm.display);
+    x11_transaction_begin();
     if (!XGetWindowAttributes(wm.display, client->window, &attributes) ||
         snapshot_error || !acquire_source(client, &source, &source_width,
                                           &source_height, &temporary)) goto done;
@@ -858,7 +858,7 @@ done:
         XFreePixmap(wm.display, result);
         result = None;
     }
-    XUngrabServer(wm.display);
+    x11_transaction_end();
     XSync(wm.display, False);
     XSetErrorHandler(previous);
     return result;

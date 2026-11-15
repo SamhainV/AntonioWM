@@ -74,16 +74,5 @@ elif pkg-config --exists Qt6Widgets; then
 else echo 'SKIP Qt fixture: Qt6Widgets development files missing'; fi
 sleep .3
 kill "$WM_PID"; wait "$WM_PID"; WM_PID=
-# Report the existing recoverable property-read/close race explicitly. Accept
-# only GetProperty/BadWindow for an XID that this test has requested to close.
-if grep -E 'error X11|AddressSanitizer|runtime error:' "$RUN_DIR/wm.log"; then exit 1; fi
-awk '
-    NR == FNR { closed[$1] = 1; next }
-    /X11 diagnostic/ {
-        xid = $NF; sub(/^resource=/, "", xid);
-        if ($0 ~ /BadWindow .* request=20 / && closed[xid]) {
-            print "KNOWN teardown diagnostic: " $0;
-        } else { print; failed = 1 }
-    }
-    END { exit failed }
-' "$RUN_DIR/closed-windows" "$RUN_DIR/wm.log"
+# Every X11 diagnostic is a regression. No teardown exemptions remain.
+if grep -E 'X11 diagnostic|error X11|AddressSanitizer|runtime error:|LeakSanitizer' "$RUN_DIR/wm.log"; then exit 1; fi

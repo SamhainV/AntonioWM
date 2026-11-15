@@ -14,7 +14,7 @@ LDFLAGS ?=
 LDLIBS += -lX11 -lXrandr -lXinerama $(XFT_LIBS) -lfontconfig -lXrender -lz -ldl
 
 TARGET := antoniowm
-SOURCES := src/main.c src/events.c src/client.c src/keyboard.c src/mouse.c \
+SOURCES := src/main.c src/x11.c src/events.c src/client.c src/keyboard.c src/mouse.c \
            src/desktop.c src/ewmh.c src/hints.c src/stacking.c src/draw.c \
            src/decor.c src/clock.c src/taskbar.c src/menu.c \
            src/tray.c src/desktop_entries.c src/runtime_config.c src/icon.c \
@@ -124,3 +124,7 @@ switcher-smoke: all
 .PHONY: csd-smoke
 csd-smoke: all
 	./tests/run_csd_moveresize.sh
+
+.PHONY: destroyed-clients-smoke
+destroyed-clients-smoke: all
+	./tests/run_destroyed_clients.sh

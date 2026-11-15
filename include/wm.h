@@ -226,6 +226,7 @@ typedef struct {
 } DragState;
 
 struct Client {
+    bool destroyed;
     Window window;
     Window frame;
     Window titlebar;
@@ -364,6 +365,7 @@ typedef struct {
     Time last_event_time;
     bool running;
     bool restarting;
+    bool client_kill_pending;
 
     RuntimeConfig config;
 
@@ -430,6 +432,12 @@ bool icon_draw(Drawable drawable,
 
 /* events.c */
 void events_dispatch(XEvent *event);
+void events_reap_destroyed(XEvent *current);
+
+/* Nestable, single-event X11 critical sections; never held across poll(). */
+void x11_transaction_begin(void);
+void x11_transaction_end(void);
+bool x11_transaction_active(void);
 
 /* client.c */
 Client *client_find(Window window);
@@ -438,6 +446,7 @@ ClientPart client_window_part(const Client *client, Window window);
 void client_manage(Window window, bool map_requested);
 void client_show(Client *client);
 void client_unmanage(Client *client, bool destroyed);
+void client_reap_destroyed(void);
 void client_cleanup_all(void);
 void client_focus(Client *client, bool raise);
 void client_note_focus(Client *client);
@@ -573,6 +582,7 @@ void clock_tick(void);
 bool taskbar_initialize(void);
 void taskbar_cleanup(void);
 void taskbar_update(void);
+void taskbar_flush(void);
 void taskbar_reconfigure(void);
 void taskbar_raise(void);
 bool taskbar_handle_button_press(const XButtonEvent *event);
@@ -587,6 +597,7 @@ void switcher_step(int direction);
 void switcher_cancel(void);
 void switcher_cleanup(void);
 void switcher_refresh(void);
+void switcher_flush(void);
 void switcher_raise(void);
 bool switcher_is_active(void);
 bool switcher_blocks_enter(const XCrossingEvent *event);
