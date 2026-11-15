@@ -1,18 +1,17 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-RUN_DIR=$(mktemp -d /tmp/awm-csd-test.XXXXXX)
+if ! python3 tests/isolated_session.py --check-session; then
+    exec python3 tests/isolated_session.py awm-csd-test. sh "$0" "$@"
+fi
+RUN_DIR=$AWM_TEST_ROOT
 SERVER_PID= WM_PID= APP_PID=
-cleanup() {
-    for pid in "$APP_PID" "$WM_PID" "$SERVER_PID"; do
-        [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-    done
-    for pid in "$APP_PID" "$WM_PID" "$SERVER_PID"; do
-        [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
-    done
-    echo "Evidence: $RUN_DIR"
-}
-trap cleanup EXIT INT TERM
+
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+. tests/test_wm_build.sh
+prepare_test_wm "$RUN_DIR"
 TEST_DISPLAY=${CSD_TEST_DISPLAY:-:173}
 if DISPLAY=$TEST_DISPLAY xdpyinfo >/dev/null 2>&1; then echo 'Display already in use' >&2; exit 1; fi
 cc -std=c11 -Wall -Wextra -Wpedantic -Werror tests/csd_moveresize_test.c -o "$RUN_DIR/client" -lX11 -lXtst
@@ -24,7 +23,7 @@ export GTK_USE_PORTAL=0
 n=0
 until xdpyinfo >/dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 100 ] || exit 1; sleep .05; done
 printf 'autostart.count=0\ntaskbar.launcher_count=0\ndesktop.count=4\n' >"$RUN_DIR/config"
-ANTONIOWM_CONFIG="$RUN_DIR/config" ANTONIOWM_LOG_XERRORS=1 "${WM_BINARY:-./antoniowm}" >"$RUN_DIR/wm.log" 2>&1 &
+ANTONIOWM_CONFIG="$RUN_DIR/config" ANTONIOWM_LOG_XERRORS=1 "$WM_BINARY" >"$RUN_DIR/wm.log" 2>&1 &
 WM_PID=$!
 sleep .3
 if [ "${CSD_REAL_ONLY:-0}" != 1 ]; then "$RUN_DIR/client" >"$RUN_DIR/protocol.log" 2>&1; cat "$RUN_DIR/protocol.log"; fi
@@ -34,7 +33,7 @@ printf 'Temporary AntonioWM CSD test.\n' >"$RUN_DIR/document.txt"
 # A private D-Bus prevents forwarding to an editor in the real desktop.
 env HOME="$RUN_DIR/home" XDG_CONFIG_HOME="$RUN_DIR/config-home" XDG_CACHE_HOME="$RUN_DIR/cache" \
     XDG_DATA_HOME="$RUN_DIR/data" XDG_RUNTIME_DIR="$RUN_DIR/runtime" GDK_BACKEND=x11 \
-    dbus-run-session -- gedit --standalone "$RUN_DIR/document.txt" >"$RUN_DIR/gedit.log" 2>&1 &
+    gedit --standalone "$RUN_DIR/document.txt" >"$RUN_DIR/gedit.log" 2>&1 &
 APP_PID=$!
 sleep 1
 xprop -root _NET_SUPPORTED _NET_CLIENT_LIST >"$RUN_DIR/root-properties.log"
@@ -50,7 +49,7 @@ if [ "${CSD_GEDIT_ONLY:-0}" = 1 ]; then :;
 elif pkg-config --exists gtk+-3.0; then
     cc -Wno-deprecated-declarations tests/csd_gtk_client.c -o "$RUN_DIR/gtk-client" $(pkg-config --cflags --libs gtk+-3.0)
     HOME="$RUN_DIR/home" XDG_CONFIG_HOME="$RUN_DIR/config-home" XDG_RUNTIME_DIR="$RUN_DIR/runtime" GDK_BACKEND=x11 \
-        dbus-run-session -- "$RUN_DIR/gtk-client" >"$RUN_DIR/gtk.log" 2>&1 &
+        "$RUN_DIR/gtk-client" >"$RUN_DIR/gtk.log" 2>&1 &
     APP_PID=$!
     "$RUN_DIR/client" awm-csd-gtk >"$RUN_DIR/gtk-test.log" 2>&1
     cat "$RUN_DIR/gtk-test.log"
@@ -73,6 +72,6 @@ elif pkg-config --exists Qt6Widgets; then
     wait "$APP_PID"; APP_PID=
 else echo 'SKIP Qt fixture: Qt6Widgets development files missing'; fi
 sleep .3
-kill "$WM_PID"; wait "$WM_PID"; WM_PID=
+python3 tests/isolated_session.py --terminate "$WM_PID"; wait "$WM_PID"; WM_PID=
 # Every X11 diagnostic is a regression. No teardown exemptions remain.
 if grep -E 'X11 diagnostic|error X11|AddressSanitizer|runtime error:|LeakSanitizer' "$RUN_DIR/wm.log"; then exit 1; fi

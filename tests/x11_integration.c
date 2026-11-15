@@ -144,8 +144,13 @@ static unsigned long pixel(int x, int y)
     XImage *im = XGetImage(wm.display, panel(), x, y, 1, 1, AllPlanes, ZPixmap);
     assert(im); unsigned long p = XGetPixel(im, 0, 0); XDestroyImage(im); return p;
 }
-static void screenshot(const char *path)
+static void screenshot(const char *name)
 {
+    const char *directory = getenv("INTEGRATION_EVIDENCE");
+    char path[4096];
+    assert(directory != NULL);
+    int length = snprintf(path, sizeof(path), "%s/%s", directory, name);
+    assert(length > 0 && (size_t)length < sizeof(path));
     int width = DisplayWidth(wm.display, wm.screen), height = DisplayHeight(wm.display, wm.screen);
     XImage *im = XGetImage(wm.display, root, 0, 0, (unsigned)width, (unsigned)height, AllPlanes, ZPixmap);
     assert(im); FILE *f = fopen(path, "wb"); assert(f);
@@ -253,7 +258,7 @@ int main(int argc, char **argv)
                     PropModeReplace, (unsigned char *)"bad", 3);
     pause_ms(100); assert(!icon_load_client(a, 20, &icon));
     net_icon(a, 0x80ff0000UL);
-    screenshot("tests/evidence/icons.ppm");
+    screenshot("icons.ppm");
     net_icon(a, 0xff00ff00UL); assert(pixel(start + 18, 12) == 0x00ff00UL);
     XDeleteProperty(wm.display, a, atom("_NET_WM_ICON")); pause_ms(100);
     assert(pixel(start + 18, 12) != 0x00ff00UL); net_icon(a, 0x80ff0000UL);
@@ -267,7 +272,7 @@ int main(int argc, char **argv)
     assert(!icon_load_client(b, 20, &icon)); XSetWMHints(wm.display, b, &hints); pause_ms(100);
     puts("PASS rendered ARGB alpha, 512px/malformed/type-invalid icons, property changes/deletion, WM_HINTS/mask/stale pixmap, generic fallback");
     hover(0); pause_ms(260); assert(named("AntonioWM Task Preview", true));
-    screenshot("tests/evidence/preview.ppm");
+    screenshot("preview.ppm");
     leave(); assert(!named("AntonioWM Task Preview", true));
     XIconifyWindow(wm.display, a, wm.screen); wait_cardinal(a, "WM_STATE", IconicState);
     hover(0); click(); wait_cardinal(a, "WM_STATE", NormalState);
@@ -285,8 +290,8 @@ int main(int argc, char **argv)
         restart(counts[i], false); names_check(counts[i]);
         wait_cardinal(a, "WM_STATE", NormalState);
         printf("PASS desktop count=%u names/EWMH and live restart\n", counts[i]);
-        if (counts[i] == 6) screenshot("tests/evidence/desktops6.ppm");
-        if (counts[i] == 16) screenshot("tests/evidence/desktops16.ppm");
+        if (counts[i] == 6) screenshot("desktops6.ppm");
+        if (counts[i] == 16) screenshot("desktops16.ppm");
     }
     message(a, "_NET_WM_DESKTOP", 15, 2, 0, 0, 0);
     message(root, "_NET_CURRENT_DESKTOP", 15, 0, 0, 0, 0);
