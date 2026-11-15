@@ -670,6 +670,7 @@ void client_close(Client *client)
         send_protocol(client, wm.atoms.wm_delete_window);
     } else {
         XKillClient(wm.display, client->window);
+        wm.client_kill_pending = true;
     }
     XFlush(wm.display);
 }

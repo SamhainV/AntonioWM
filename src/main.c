@@ -404,6 +404,12 @@ void wm_run(void)
             break;
         }
 
+        /* XSync in rendering/release can read events into Xlib while draining
+         * the socket. Never poll a now-empty fd with queued input left over. */
+        if (XPending(wm.display) > 0) {
+            continue;
+        }
+
         descriptor.fd = ConnectionNumber(wm.display);
         descriptor.events = POLLIN;
         descriptor.revents = 0;

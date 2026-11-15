@@ -19,6 +19,7 @@ static GC image_gc;
 static Window origin;
 static bool active;
 static bool shown;
+static bool refresh_pending;
 static int popup_x, popup_y, popup_width, popup_height;
 static unsigned long unmap_serial;
 static Monitor monitor;
@@ -74,6 +75,7 @@ void switcher_cancel(void)
     if (!active) return;
     active = false;
     shown = false;
+    refresh_pending = false;
     if (popup != None) {
         unmap_serial = NextRequest(wm.display);
         XUnmapWindow(wm.display, popup);
@@ -220,7 +222,7 @@ static void draw_icon(Client *client, int x, int y, unsigned long background, in
     }
 }
 
-void switcher_refresh(void)
+static void switcher_render(void)
 {
     const int padding = 12, gap = 8, heading_height = 28, caption_height = 32;
     int columns, rows, card_width, card_height, width, height, next_width, next_height;
@@ -319,6 +321,20 @@ void switcher_refresh(void)
         shown = true;
         XMapRaised(wm.display, popup);
     }
+}
+
+void switcher_flush(void)
+{
+    if (!refresh_pending) return;
+    refresh_pending = false;
+    switcher_render();
+}
+
+void switcher_refresh(void)
+{
+    if (!active) return;
+    refresh_pending = true;
+    if (!x11_transaction_active()) switcher_flush();
 }
 
 void switcher_step(int direction)

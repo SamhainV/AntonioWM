@@ -16,6 +16,15 @@ operaciones dependientes; no cambia el manejador de errores ni sus registros.
 La versión estable instalada permanece intacta. Los apartados posteriores
 conservan el estado histórico de cada validación anterior.
 
+## Rendimiento de la propuesta BadWindow
+
+La rama experimental incorpora la auditoría de
+[transacciones X11](docs/X11-TRANSACTION-PERFORMANCE.md), con p50/p95/p99,
+comparación estable/inicial/optimizada y límites de bloqueo del servidor.
+La optimización mantiene cero BadWindow en los casos ensayados; las cifras
+históricas de round trip no se equiparan a la duración de un único grab.
+No se ha integrado ni instalado esta propuesta.
+
 ## Hallazgos y correcciones
 
 | Gravedad | Ubicación | Reproducción / evidencia | Corrección |

@@ -439,8 +439,11 @@ void events_dispatch(XEvent *event)
     if (event->type != 0) dispatch_event(event);
     /* WM-initiated XKillClient can itself destroy several windows inside
      * this transaction. Reconcile before the final selector repaint. */
-    XSync(wm.display, False);
-    events_reap_destroyed(NULL);
+    if (wm.client_kill_pending) {
+        wm.client_kill_pending = false;
+        XSync(wm.display, False);
+        events_reap_destroyed(NULL);
+    }
     switcher_refresh();
     x11_transaction_end();
 }

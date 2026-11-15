@@ -16,11 +16,22 @@ void x11_transaction_begin(void)
     }
 }
 
+bool x11_transaction_active(void)
+{
+    return transaction_depth != 0U;
+}
+
 void x11_transaction_end(void)
 {
     assert(transaction_depth != 0U);
+    if (transaction_depth == 1U) {
+        taskbar_flush();
+        switcher_flush();
+    }
     if (--transaction_depth == 0U) {
         XUngrabServer(wm.display);
-        XFlush(wm.display);
+        /* A reply after UngrabServer acknowledges the release before another
+         * grab can be queued. Other X clients can run while we await it. */
+        XSync(wm.display, False);
     }
 }

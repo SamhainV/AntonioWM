@@ -559,7 +559,7 @@ void taskbar_cleanup(void)
     }
 }
 
-void taskbar_update(void)
+static void taskbar_render(void)
 {
     size_t required;
     int x;
@@ -643,6 +643,26 @@ void taskbar_update(void)
     if (has_pressed_slot && slot_by_identity(&pressed_slot) == NULL) {
         has_pressed_slot = false;
     }
+}
+
+/* Several model changes can request the same layout in a single event. Keep
+ * painting inside the protected transaction, but do that work only once. */
+static bool update_pending;
+static bool rendering;
+
+void taskbar_flush(void)
+{
+    if (!update_pending || rendering) return;
+    update_pending = false;
+    rendering = true;
+    taskbar_render();
+    rendering = false;
+}
+
+void taskbar_update(void)
+{
+    update_pending = true;
+    if (!x11_transaction_active()) taskbar_flush();
 }
 
 void taskbar_reconfigure(void)

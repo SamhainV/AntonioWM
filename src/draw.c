@@ -5,6 +5,29 @@
 #include <stdio.h>
 #include <string.h>
 
+/* WM palette pixels are allocated read-only for this display. Re-querying
+ * their immutable RGB value for every caption adds a synchronous round trip. */
+static XColor palette_colors[32];
+static size_t palette_count;
+static size_t palette_next;
+
+static bool palette_color(unsigned long pixel, XColor *color)
+{
+    for (size_t i = 0U; i < palette_count; ++i) {
+        if (palette_colors[i].pixel == pixel) {
+            *color = palette_colors[i];
+            return true;
+        }
+    }
+    color->pixel = pixel;
+    if (XQueryColor(wm.display, DefaultColormap(wm.display, wm.screen), color) == 0)
+        return false;
+    palette_colors[palette_next] = *color;
+    palette_next = (palette_next + 1U) % (sizeof(palette_colors) / sizeof(palette_colors[0]));
+    if (palette_count < sizeof(palette_colors) / sizeof(palette_colors[0])) ++palette_count;
+    return true;
+}
+
 static int text_length(const char *text)
 {
     size_t length = text != NULL ? strlen(text) : 0U;
@@ -112,6 +135,8 @@ bool draw_initialize(void)
 
 void draw_cleanup(void)
 {
+    palette_count = 0U;
+    palette_next = 0U;
     if (wm.xft_font != NULL) {
         XftFontClose(wm.display, wm.xft_font);
         wm.xft_font = NULL;
@@ -229,10 +254,7 @@ void draw_text_clipped(Drawable drawable,
                                  DefaultVisual(wm.display, wm.screen),
                                  DefaultColormap(wm.display, wm.screen));
         if (xft_draw != NULL) {
-            queried.pixel = color;
-            if (XQueryColor(wm.display,
-                            DefaultColormap(wm.display, wm.screen),
-                            &queried) != 0) {
+            if (palette_color(color, &queried)) {
                 xft_color.pixel = color;
                 xft_color.color.red = queried.red;
                 xft_color.color.green = queried.green;

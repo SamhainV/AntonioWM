@@ -3,6 +3,14 @@
 Fecha: 15 de noviembre de 2026. Base estable: `8b58078` (0.4.15).
 Rama de investigación: `fix/x11-destroyed-clients`.
 
+## Seguimiento de rendimiento
+
+La medición inicial de 272 ms era un round trip del cliente, no una duración
+medida de XGrabServer. La auditoría posterior, percentiles, intervalos reales de
+bloqueo y optimizaciones están en
+[X11-TRANSACTION-PERFORMANCE.md](X11-TRANSACTION-PERFORMANCE.md).
+Los tiempos del apartado original de validación se conservan como históricos.
+
 ## Reproducción antes de modificar el gestor
 
 Se compiló la base estable en una copia privada y se ejecutó bajo Xephyr,

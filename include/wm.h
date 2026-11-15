@@ -365,6 +365,7 @@ typedef struct {
     Time last_event_time;
     bool running;
     bool restarting;
+    bool client_kill_pending;
 
     RuntimeConfig config;
 
@@ -436,6 +437,7 @@ void events_reap_destroyed(XEvent *current);
 /* Nestable, single-event X11 critical sections; never held across poll(). */
 void x11_transaction_begin(void);
 void x11_transaction_end(void);
+bool x11_transaction_active(void);
 
 /* client.c */
 Client *client_find(Window window);
@@ -580,6 +582,7 @@ void clock_tick(void);
 bool taskbar_initialize(void);
 void taskbar_cleanup(void);
 void taskbar_update(void);
+void taskbar_flush(void);
 void taskbar_reconfigure(void);
 void taskbar_raise(void);
 bool taskbar_handle_button_press(const XButtonEvent *event);
@@ -594,6 +597,7 @@ void switcher_step(int direction);
 void switcher_cancel(void);
 void switcher_cleanup(void);
 void switcher_refresh(void);
+void switcher_flush(void);
 void switcher_raise(void);
 bool switcher_is_active(void);
 bool switcher_blocks_enter(const XCrossingEvent *event);
