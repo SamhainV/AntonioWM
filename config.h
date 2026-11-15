@@ -10,7 +10,7 @@
  */
 
 #define AWM_NAME "AntonioWM"
-#define AWM_VERSION "0.4.14-task-preview"
+#define AWM_VERSION "0.4.15"
 
 /* Commands */
 /* Command line; ANTONIOWM_TERMINAL can override it at runtime. */

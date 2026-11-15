@@ -1,4 +1,4 @@
-# AntonioWM 0.4.14: ejemplo de configuracion de usuario.
+# AntonioWM 0.4.15: ejemplo de configuracion de usuario.
 # Copiar como ~/.config/antoniowm/config y adaptar las rutas de iconos.
 
 terminal=xfce4-terminal

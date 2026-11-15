@@ -485,8 +485,14 @@ ANTONIOWM_CONFIG="$TEST_TMP/config" DISPLAY="$NESTED_CLIENT_DISPLAY" \
     "$PROJECT_DIR/antoniowm" >>"$TEST_TMP/wm.log" 2>&1 &
 WM_PID=$!
 wait_for_wm
-grep -q 'no ofrece Composite/Render; previews de tareas desactivadas' \
-    "$TEST_TMP/wm.log" || fail "No se diagnostico el fallback sin Composite."
+# EWMH is published before capture initialization; wait for its diagnostic.
+attempt=0
+until grep -q 'no ofrece Composite/Render; previews de tareas desactivadas' "$TEST_TMP/wm.log"; do
+    kill -0 "$WM_PID" 2>/dev/null || fail "El WM termino al iniciar sin Composite."
+    attempt=$((attempt + 1))
+    [ "$attempt" -le 100 ] || fail "No se diagnostico el fallback sin Composite."
+    sleep 0.05
+done
 kill -0 "$WM_PID" 2>/dev/null || fail "El WM no sobrevivio sin Composite."
 
 echo "Prueba task-preview superada: retardo, imagen real visible/Iconic, titulo, foco, exclusiones, invalidacion, multimonitor, reinicio, configuracion false y fallback sin Composite."

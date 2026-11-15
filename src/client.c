@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static uint64_t focus_serial;
+
 static char *duplicate_string(const char *text)
 {
     size_t length = strlen(text) + 1U;
@@ -483,6 +485,7 @@ void client_manage(Window window, bool map_requested)
         free(client);
         return;
     }
+    thumbnail_track_client(client);
     mouse_grab_buttons(client, false);
     ewmh_set_client_desktop(client);
     ewmh_set_allowed_actions(client);
@@ -576,6 +579,7 @@ void client_focus(Client *client, bool raise)
     if (wm.focused != client) {
         clear_focused_client();
         wm.focused = client;
+        client->focus_serial = ++focus_serial;
         decor_set_active(client, true);
         mouse_grab_buttons(client, true);
     }
@@ -616,6 +620,7 @@ void client_note_focus(Client *client)
 
     clear_focused_client();
     wm.focused = client;
+    client->focus_serial = ++focus_serial;
     decor_set_active(client, true);
     mouse_grab_buttons(client, true);
     if (client->demands_attention || client->urgent) {

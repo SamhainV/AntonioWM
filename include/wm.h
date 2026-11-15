@@ -7,6 +7,7 @@
 #include <X11/Xft/Xft.h>
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stddef.h>
 
 #define AWM_RUNTIME_MAX_LAUNCHERS 16U
@@ -288,6 +289,7 @@ struct Client {
     unsigned int preview_pixmap_width;
     unsigned int preview_pixmap_height;
     bool preview_redirected;
+    uint64_t focus_serial;
 
     Client *previous;
     Client *next;
@@ -586,7 +588,9 @@ bool switcher_is_active(void);
 bool switcher_blocks_enter(const XCrossingEvent *event);
 bool switcher_handle_event(XEvent *event);
 
-/* task_preview.c */
+/* task_preview.c: shared Composite/Render capture and taskbar preview UI */
+void thumbnail_track_client(Client *client);
+Pixmap thumbnail_snapshot(Client *client, unsigned int width, unsigned int height);
 bool task_preview_initialize(void);
 void task_preview_cleanup(void);
 void task_preview_close_library(void);

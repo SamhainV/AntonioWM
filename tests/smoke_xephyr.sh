@@ -547,12 +547,16 @@ assert_client_listed "$WINDOW_ONE"
     fail "Minimizar no enfoco W2."
 DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool key alt+Tab
 sleep 0.15
-[ "$(DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool getwindowfocus)" = "$WINDOW_TWO" ] ||
-    fail "Alt+Tab incluyo una ventana minimizada."
+[ "$(DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool getwindowfocus)" = "$WINDOW_ONE" ] ||
+    fail "Alt+Tab no restauro la ventana minimizada al confirmar."
+wm_state_has "$WINDOW_ONE" Normal || fail "Alt+Tab no publico Normal al restaurar."
 DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool key alt+shift+Tab
 sleep 0.15
 [ "$(DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool getwindowfocus)" = "$WINDOW_TWO" ] ||
-    fail "Alt+Mayus+Tab incluyo una ventana minimizada."
+    fail "Alt+Mayus+Tab no volvio a la otra ventana."
+# Preparar de nuevo el caso ICCCM siguiente: minimizar sin cambiar el foco de W2.
+DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool windowminimize "$WINDOW_ONE"
+wait_for_frame_state "$WINDOW_ONE" IsUnMapped
 
 # ICCCM: al iconificar se desmapea tambien el cliente. Un XMapWindow del
 # propio cliente debe generar MapRequest y restaurarlo.

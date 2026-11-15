@@ -191,7 +191,8 @@ static void release_source(Client *client, Pixmap pixmap, bool temporary)
     if (pixmap != None) {
         XFreePixmap(wm.display, pixmap);
     }
-    if (client != NULL && client->preview_pixmap == None) {
+    if (client != NULL && client->preview_pixmap == None &&
+        !client_is_focus_candidate(client)) {
         unredirect_client(client, false);
     }
 }
@@ -306,6 +307,7 @@ static bool create_window(void)
 }
 
 static bool render_image(Client *client,
+                         Drawable destination,
                          Pixmap pixmap,
                          unsigned int source_width,
                          unsigned int source_height,
@@ -344,7 +346,7 @@ static bool render_image(Client *client,
                                            0UL,
                                            NULL);
     destination_picture = XRenderCreatePicture(wm.display,
-                                                preview.window,
+                                                destination,
                                                 destination_format,
                                                 0UL,
                                                 NULL);
@@ -496,6 +498,7 @@ static bool draw_preview(Client *client)
               image_height);
     if (have_source) {
         (void)render_image(client,
+                           preview.window,
                            source,
                            source_width,
                            source_height,
@@ -547,10 +550,6 @@ bool task_preview_initialize(void)
     int render_error;
 
     memset(&preview, 0, sizeof(preview));
-    if (!wm.config.taskbar_enabled || !wm.config.taskbar_preview_enabled ||
-        wm.config.taskbar_height == 0U) {
-        return true;
-    }
     preview.library = dlopen("libXcomposite.so.1", RTLD_NOW | RTLD_LOCAL);
     if (preview.library == NULL ||
         !load_symbol(preview.library,
@@ -619,7 +618,9 @@ void task_preview_schedule(Window client_window,
 {
     Client *client;
 
-    if (!preview.available || client_window == None || menu_is_open()) {
+    if (!preview.available || !wm.config.taskbar_enabled ||
+        !wm.config.taskbar_preview_enabled || wm.config.taskbar_height == 0U ||
+        client_window == None || menu_is_open()) {
         task_preview_cancel();
         return;
     }
@@ -711,9 +712,11 @@ void task_preview_before_minimize(Client *client)
     if (preview.client_window == client->window) {
         task_preview_cancel();
     }
-    unredirect_client(client, false);
-    if (!preview.available || !wm.config.taskbar_preview_enabled ||
-        !client->mapped || !client->visible) {
+    if (client->preview_pixmap != None) {
+        XFreePixmap(wm.display, client->preview_pixmap);
+        client->preview_pixmap = None;
+    }
+    if (!preview.available || !client->mapped || !client->visible) {
         return;
     }
     if (name_client_pixmap(client, &pixmap, &width, &height)) {
@@ -734,6 +737,7 @@ void task_preview_client_restored(Client *client)
         task_preview_cancel();
     }
     unredirect_client(client, false);
+    thumbnail_track_client(client);
 }
 
 void task_preview_client_invalidated(Client *client)
@@ -749,9 +753,8 @@ void task_preview_client_invalidated(Client *client)
     if (client->minimized && client->preview_pixmap != None) {
         return;
     }
-    if (client->preview_pixmap != None || client->preview_redirected) {
-        unredirect_client(client, false);
-    }
+    /* Automatic redirection follows resizes; keep the unobscured backing
+     * store alive. Only minimized clients retain a named pixmap. */
 }
 
 void task_preview_client_state_changed(Client *client)
@@ -805,4 +808,72 @@ void task_preview_raise(void)
     if (preview.visible && preview.window != None) {
         XRaiseWindow(wm.display, preview.window);
     }
+}
+
+
+/* Shared one-shot capture for Alt+Tab. The taskbar uses the same acquire,
+ * scale and render functions above. Expose events only copy these snapshots. */
+static bool snapshot_error;
+
+static int snapshot_xerror(Display *display, XErrorEvent *error)
+{
+    (void)display;
+    (void)error;
+    snapshot_error = true;
+    return 0;
+}
+
+Pixmap thumbnail_snapshot(Client *client, unsigned int width, unsigned int height)
+{
+    Pixmap source = None, result = None;
+    unsigned int source_width = 0U, source_height = 0U, image_width, image_height;
+    bool temporary = false;
+    int (*previous)(Display *, XErrorEvent *);
+    XWindowAttributes attributes;
+
+    if (!preview.available || client == NULL || width == 0U || height == 0U)
+        return None;
+    XSync(wm.display, False);
+    snapshot_error = false;
+    previous = XSetErrorHandler(snapshot_xerror);
+    /* A client may disappear while its DestroyNotify is still queued. Keep
+     * its visual and named backing store stable for this short transaction. */
+    XGrabServer(wm.display);
+    if (!XGetWindowAttributes(wm.display, client->window, &attributes) ||
+        snapshot_error || !acquire_source(client, &source, &source_width,
+                                          &source_height, &temporary)) goto done;
+    result = XCreatePixmap(wm.display, wm.root, width, height,
+                            (unsigned int)DefaultDepth(wm.display, wm.screen));
+    if (result == None) goto done;
+    draw_fill(result, wm.bar_background, 0, 0, width, height);
+    scaled_dimensions(source_width, source_height, width, height, &image_width, &image_height);
+    if (!render_image(client, result, source, source_width, source_height,
+                       ((int)width - (int)image_width) / 2,
+                       ((int)height - (int)image_height) / 2, image_width, image_height))
+        snapshot_error = true;
+done:
+    release_source(client, source, temporary);
+    XSync(wm.display, False);
+    if (snapshot_error && result != None) {
+        XFreePixmap(wm.display, result);
+        result = None;
+    }
+    XUngrabServer(wm.display);
+    XSync(wm.display, False);
+    XSetErrorHandler(previous);
+    return result;
+}
+
+
+void thumbnail_track_client(Client *client)
+{
+    int (*previous)(Display *, XErrorEvent *);
+    if (!preview.available || !client_is_focus_candidate(client)) return;
+    XSync(wm.display, False);
+    snapshot_error = false;
+    previous = XSetErrorHandler(snapshot_xerror);
+    (void)redirect_client(client);
+    XSync(wm.display, False);
+    if (snapshot_error) client->preview_redirected = false;
+    XSetErrorHandler(previous);
 }

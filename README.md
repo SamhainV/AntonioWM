@@ -1,11 +1,38 @@
-# AntonioWM 0.4.14 — Miniaturas de la taskbar
+# AntonioWM 0.4.15 — Selector Alt+Tab con miniaturas de ventanas
 
 AntonioWM es un gestor de ventanas flotante para X11, escrito desde cero en C
-con Xlib. La versión 0.4.14 parte de 0.4.13-autostart y añade miniaturas del
-contenido de las ventanas al dejar el puntero sobre sus tareas.
+con Xlib. La versión 0.4.15 añade un selector Alt+Tab con miniaturas reales,
+orden de uso reciente (MRU) y confirmación al soltar Alt. Conserva las
+miniaturas de la taskbar introducidas en 0.4.14.
 
 El proyecto sigue priorizando código directo y comprensible. No usa un toolkit
 gráfico, un compositor ni código procedente de otros gestores de ventanas.
+
+## Novedades de 0.4.15
+
+- Selector Alt+Tab con tarjetas de miniaturas reales, iconos y títulos, ajustado
+  al monitor activo, con filas y páginas para listas largas.
+- Orden MRU estable durante cada selección, avance y retroceso; el foco cambia
+  al soltar la última tecla Alt. Escape cancela sin cambiar de aplicación.
+- Ventanas minimizadas incluidas y restauradas solo al confirmar, usando su
+  última imagen disponible. Sin Composite se conservan iconos y títulos.
+- Motor de captura compartido con las previews de la barra, snapshots por
+  página y limpieza al cancelar, cerrar ventanas, cambiar escritorio o reiniciar.
+- Iconos de tareas y escritorios configurables (1–16, cuatro por defecto),
+  incorporados después de 0.4.14 y documentados en las secciones correspondientes.
+
+El selector se ha validado con Xephyr/Xvnc, dos monitores lógicos,
+ASan/UBSan y pruebas de recursos. El usuario confirmó además su funcionamiento
+en su sesión habitual de Debian 13 el 15 de noviembre de 2026. El BadWindow
+preexistente en destrucción masiva continúa documentado en `AUDIT.md` como
+pendiente; esta versión no lo presenta como corregido.
+
+### Historial: 0.4.14 — Miniaturas de la taskbar
+
+La versión 0.4.14 partió de 0.4.13-autostart e introdujo miniaturas del contenido
+al mantener el puntero sobre una tarea, con retardo configurable, imágenes de
+ventanas minimizadas y fallback sin Composite. Su documentación y resultados
+de pruebas se conservan más abajo. La etiqueta `v0.4.14` permanece intacta.
 
 ## Funciones principales
 
@@ -44,8 +71,9 @@ gráfico, un compositor ni código procedente de otros gestores de ventanas.
 - `Ctrl + Mayús + Impr Pant` ejecuta una captura completa y la ofrece como
   `image/png` en `CLIPBOARD`, sin abrir ventanas ni bloquear el bucle X11.
 
-Las ventanas minimizadas se excluyen deliberadamente de `Alt + Tab`: siguen
-visibles en el panel, desde donde se restauran explícitamente.
+Alt+Tab muestra tarjetas con miniaturas reales y orden de uso reciente (MRU).
+Incluye las ventanas minimizadas del escritorio actual y solo las restaura al
+confirmar la selección; también pueden restaurarse desde el panel.
 
 ## Panel inferior unificado 0.4.11
 
@@ -166,8 +194,11 @@ una imagen válida antes de su Unmap, muestra «Vista no disponible». Las
 ventanas visibles se capturan cuando se muestra o redibuja el popup; no hay
 un bucle de composición continuo.
 
-`taskbar.preview=false` desactiva por completo las capturas y evita incluso
-cargar XComposite. La biblioteca `libXcomposite.so.1` se carga dinámicamente;
+`taskbar.preview=false` desactiva el popup al pasar el puntero por la barra;
+las miniaturas de Alt+Tab y la conservación de imágenes minimizadas siguen
+funcionando. El motor compartido mantiene la redirección automática de los
+clientes elegibles para conservar el contenido de ventanas tapadas. No realiza
+capturas periódicas. La biblioteca `libXcomposite.so.1` se carga dinámicamente;
 si falta ella o la extensión del servidor X, el WM arranca normalmente con
 panel y tray. XRender es requisito de compilación y ejecución. `preview_delay`
 admite 0–5000 ms; ancho y alto, 32–2048 píxeles. Los máximos se reducen si
@@ -407,7 +438,7 @@ La versión puede consultarse sin conectarse al servidor X:
 ./antoniowm -v
 ```
 
-Ambas órdenes imprimen `AntonioWM 0.4.14-task-preview` y terminan correctamente
+Ambas órdenes imprimen `AntonioWM 0.4.15` y terminan correctamente
 aunque no exista `DISPLAY` o ya haya otro gestor controlando la pantalla.
 
 Objetivos disponibles:
@@ -456,8 +487,8 @@ con el gestor del escritorio anfitrión.
 
 | Acción | Teclado o ratón |
 | --- | --- |
-| Siguiente ventana no minimizada | `Alt + Tab` |
-| Ventana anterior no minimizada | `Alt + Mayús + Tab` |
+| Siguiente tarjeta MRU; confirmar al soltar Alt | `Alt + Tab` |
+| Tarjeta anterior; confirmar al soltar Alt | `Alt + Mayús + Tab` |
 | Cerrar ventana activa | `Alt + F4` |
 | Abrir terminal | `Super + Enter` |
 | Capturar escritorio a `CLIPBOARD` | `Ctrl + Mayús + Impr Pant` |
@@ -487,37 +518,61 @@ entorno conserva precedencia sobre el archivo de usuario:
 ANTONIOWM_TERMINAL='xfce4-terminal' DISPLAY=:1 ./antoniowm
 ```
 
-### Selector visual de Alt+Tab
+### Alt+Tab con miniaturas reales
 
-Mantén `Alt` y pulsa `Tab` para mostrar las ventanas elegibles del escritorio
-actual, con iconos, títulos y selección resaltada. Cada `Tab` avanza y
-`Mayús+Tab` retrocede. El foco cambia en cada pulsación, como antes; al soltar
-la última tecla Alt se oculta el selector y permanece la ventana seleccionada.
-`Escape` cierra el selector manteniendo la selección actual.
+Mantén `Alt` y pulsa `Tab` para abrir un panel de tarjetas con el contenido
+real de las ventanas del escritorio actual. Cada tarjeta incluye miniatura,
+icono y título, y la selección tiene un borde claro de tres píxeles. Con pocas
+ventanas las tarjetas se distribuyen horizontalmente; cuando hay más, se usan
+filas y páginas que siguen a la selección, sin salir del monitor.
 
-Se conserva el orden de gestión y las exclusiones anteriores: las ventanas
-minimizadas no participan y se restauran desde la taskbar. El selector aparece
-en el monitor de la ventana enfocada al comenzar; si no hay una, usa el del
-puntero. Permanece en ese monitor durante el gesto, incluso si la siguiente
-ventana está en otro. Las listas largas desplazan las filas visibles para
-mantener la selección dentro de los límites del monitor.
+- `Tab` avanza; `Mayús+Tab` retrocede. El orden MRU queda congelado durante
+  cada operación: una ventana nueva no se inserta a mitad del recorrido.
+- El foco permanece en la aplicación original mientras navegas. Soltar la
+  última tecla Alt confirma, activa la tarjeta seleccionada y cierra el panel.
+  Un Alt+Tab rápido alterna entre las dos últimas ventanas utilizadas.
+- `Escape` cancela y conserva el foco original si sigue disponible.
+- Las minimizadas participan. Se muestra su última imagen conservada cuando
+  existe y se restauran **solo al confirmar**, nunca al recorrer las tarjetas.
+- Docks, menús internos, tooltips y clientes no elegibles para foco no forman
+  parte del selector. Cada ventana elegible tiene su propia tarjeta.
 
-El popup no recibe foco ni aparece como tarea o cliente. Se retira al cerrar
-un cliente, cambiar de escritorio, cambiar la topología de monitores,
-reconfigurar el teclado o reiniciar el WM. Un clic u otra tecla cancela el
-selector y sigue el tratamiento habitual del atajo correspondiente.
+El monitor se elige a partir de la ventana enfocada al comenzar, o del puntero
+si no hay foco. Las miniaturas tienen hasta unos 288×180 píxeles y conservan
+la proporción, con márgenes cuando hace falta. Se capturan al abrir una página;
+los repintados copian los snapshots, sin volver a capturar continuamente. Solo
+se mantienen snapshots para la página visible, liberándolos al cambiar de
+página o cerrar el selector.
 
-Prueba aislada con XTest, Xephyr y dos monitores lógicos (requiere
-`libxtst-dev` e ImageMagick para generar las capturas):
+El motor XComposite/XRender es el mismo que utiliza `task_preview.c` para la
+barra. Alt+Tab funciona con `taskbar.preview=false`, incluso sin panel. Sin
+Composite, o si una imagen no se puede capturar, la tarjeta muestra un
+placeholder con icono y título. Una ventana ya minimizada al arrancar el WM
+puede carecer de imagen hasta ser restaurada y minimizada de nuevo.
+
+El popup no recibe foco ni aparece como cliente o tarea. Los cierres se retiran
+de la lista congelada; los cambios de escritorio, topología de monitores,
+mapping del teclado y el reinicio cancelan y liberan imágenes y grabs.
+MRU se conserva en memoria durante la ejecución del WM, no entre reinicios.
+
+Pruebas aisladas con Xlib/XTest, Xephyr y dos monitores lógicos:
 
 ```sh
-# DISPLAY debe señalar al servidor anfitrión de Xephyr.
+# DISPLAY indica el servidor anfitrión de Xephyr; nunca el WM de prueba.
+make check
 make switcher-smoke
+# Fallback sin XComposite:
+SWITCHER_SERVER_ARGS='-extension Composite' SWITCHER_EXPECT_FALLBACK=1 make switcher-smoke
+# Captura opcional con cinco programas X11 reales:
+./tests/run_switcher_apps.sh
 ```
 
-El runner usa :151, comprueba que esté libre y guarda capturas y logs en
-`tests/evidence/switcher/` (excluido de Git). Admite `WM_BINARY`,
-`TEST_SANITIZERS` y `EVIDENCE_DIR` para probar un binario instrumentado.
+Se requieren `libxtst-dev`, ImageMagick y las herramientas X11 habituales.
+La evidencia con programas reales usa xterm, xcalc, xedit, xfontsel y xmessage,
+con contenido temporal. Los runners rechazan pantallas ocupadas (:151/:152).
+Los resultados quedan en `tests/evidence/`, excluido de Git. Se admiten
+`WM_BINARY`, `TEST_SANITIZERS` y `EVIDENCE_DIR`; `AWM_XRES_LIBRARY` permite medir
+recursos con una biblioteca XRes extraída sin instalarla.
 
 ## Configuración de usuario
 
@@ -984,7 +1039,7 @@ AntonioWM/
 └── README.md
 ```
 
-## Límites deliberados de la versión 0.4.14
+## Límites deliberados de la versión 0.4.15
 
 - Fullscreen ocupa por defecto un único monitor. Aún no se implementa la
   solicitud opcional `_NET_WM_FULLSCREEN_MONITORS` para abarcar varios
@@ -992,8 +1047,9 @@ AntonioWM/
 - No hay compositor, transparencias, sombras complejas, animaciones, búsqueda
   completa de todos los temas de iconos ni motor de temas. El catálogo busca
   PNG en ubicaciones hicolor/pixmaps habituales; otros formatos quedan en
-  fallback de texto en launchers. Las tareas muestran el icono publicado por
-  el cliente, o un símbolo genérico, junto al título.
+  fallback de texto en launchers. Las tareas usan `_NET_WM_ICON`, después el
+  pixmap de `WM_HINTS` si es válido y, como último recurso, un símbolo genérico
+  junto al título.
 - Existe un único panel, asociado al monitor primario. `_NET_WORKAREA` sólo
   puede publicar un rectángulo global por escritorio, por lo que en una
   topología desigual se anuncia una reserva conservadora; el cálculo interno
