@@ -220,6 +220,9 @@ typedef struct {
     bool resize_horizontal;
     bool resize_vertical;
     bool pointer_grabbed;
+    bool keyboard_grabbed;
+    bool keyboard_mode;
+    unsigned int button;
 } DragState;
 
 struct Client {
@@ -477,11 +480,12 @@ void mouse_handle_button_press(XButtonEvent *event);
 void mouse_handle_button_release(XButtonEvent *event);
 void mouse_handle_motion(XMotionEvent *event);
 void mouse_cancel_drag(Client *client);
+bool mouse_handle_drag_key(XKeyEvent *event);
 void mouse_begin_moveresize(Client *client,
                            int root_x,
                            int root_y,
                            int direction,
-                           Time time);
+                           unsigned int button);
 
 /* desktop.c */
 bool desktop_initialize(void);

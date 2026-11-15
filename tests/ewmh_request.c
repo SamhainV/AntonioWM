@@ -20,7 +20,7 @@ static void usage(void)
             "  state WINDOW add|remove|toggle STATE [STATE]\n"
             "  moveresize WINDOW X Y WIDTH HEIGHT\n"
             "  restack WINDOW SIBLING DETAIL\n"
-            "  interactive WINDOW X Y DIRECTION\n");
+            "  interactive WINDOW X Y DIRECTION [BUTTON]\n");
 }
 
 static long state_action(const char *text)
@@ -121,7 +121,7 @@ int main(int argc, char **argv)
         event.xclient.data.l[0] = parse_long(argv[3]);
         event.xclient.data.l[1] = parse_long(argv[4]);
         event.xclient.data.l[2] = parse_long(argv[5]);
-        event.xclient.data.l[3] = CurrentTime;
+        event.xclient.data.l[3] = argc >= 7 ? parse_long(argv[6]) : Button1;
         event.xclient.data.l[4] = 2L;
     } else {
         usage();

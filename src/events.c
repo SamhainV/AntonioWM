@@ -298,12 +298,14 @@ void events_dispatch(XEvent *event)
         }
         break;
     case MotionNotify:
+        if (wm.drag.keyboard_mode) break;
         if (!menu_handle_motion(&event->xmotion) &&
             !taskbar_handle_motion(&event->xmotion)) {
             mouse_handle_motion(&event->xmotion);
         }
         break;
     case KeyPress:
+        if (mouse_handle_drag_key(&event->xkey)) break;
         if (!menu_handle_keypress(&event->xkey)) {
             keyboard_handle_keypress(&event->xkey);
         }

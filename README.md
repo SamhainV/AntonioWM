@@ -1121,3 +1121,10 @@ privada para no interferir con las compilaciones del árbol de trabajo.
 `ANTONIOWM_LOG_XERRORS=1` permite registrar también los errores X11 tolerados
 por el manejador habitual. El cierre normal finaliza la caché de Fontconfig
 tras cerrar Xft y la conexión X11.
+
+### Diagnóstico GTK CSD
+
+La auditoría y corrección de movimiento mediante `_NET_WM_MOVERESIZE`, las
+pruebas aisladas y sus límites están documentados en
+[docs/GTK-CSD-AUDIT.md](docs/GTK-CSD-AUDIT.md). La regresión específica se ejecuta
+con `make csd-smoke` dentro de Xephyr y no instala ni activa el gestor.
