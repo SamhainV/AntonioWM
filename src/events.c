@@ -6,8 +6,105 @@ static Bool destroy_for_client(Display *display, XEvent *queued, XPointer data)
     Window window = *(const Window *)data;
 
     (void)display;
-    return queued->type == DestroyNotify &&
+    return queued->type == DestroyNotify && !queued->xdestroywindow.send_event &&
            queued->xdestroywindow.window == window;
+}
+
+/* Window fields differ for substructure events: xany.window is their parent. */
+static Window event_target(const XEvent *event)
+{
+    switch (event->type) {
+    case DestroyNotify: return event->xdestroywindow.window;
+    case UnmapNotify: return event->xunmap.window;
+    case MapNotify: return event->xmap.window;
+    case MapRequest: return event->xmaprequest.window;
+    case ConfigureRequest: return event->xconfigurerequest.window;
+    case ConfigureNotify: return event->xconfigure.window;
+    case KeyPress: case KeyRelease: case ButtonPress: case ButtonRelease:
+    case MotionNotify: case EnterNotify: case LeaveNotify: case FocusIn:
+    case FocusOut: case Expose: case PropertyNotify: case ClientMessage:
+        return event->xany.window;
+    default: return None;
+    }
+}
+
+typedef struct {
+    Window window;
+    size_t before_destroy;
+    size_t index;
+} ObsoleteEvents;
+
+static Bool obsolete_event(Display *display, XEvent *event, XPointer data)
+{
+    ObsoleteEvents *obsolete = (ObsoleteEvents *)data;
+    (void)display;
+    return obsolete->index++ < obsolete->before_destroy &&
+           event_target(event) == obsolete->window;
+}
+
+/* Remove only events preceding this death. A client may reuse its XID and
+ * queue a new MapRequest after DestroyNotify; that is a different lifetime. */
+static void discard_obsolete_events(Window window, size_t before_destroy)
+{
+    XEvent unused;
+    ObsoleteEvents obsolete = {window, before_destroy, 0U};
+    while (obsolete.before_destroy != 0U) {
+        obsolete.index = 0U;
+        if (!XCheckIfEvent(wm.display, &unused, obsolete_event, (XPointer)&obsolete)) break;
+        --obsolete.before_destroy;
+    }
+}
+
+static Bool managed_destroy(Display *display, XEvent *event, XPointer data)
+{
+    size_t *position = (size_t *)data;
+    (void)display;
+    ++*position;
+    return event->type == DestroyNotify && !event->xdestroywindow.send_event &&
+           client_find(event->xdestroywindow.window) != NULL;
+}
+
+static Bool target_destroy(Display *display, XEvent *event, XPointer data)
+{
+    ObsoleteEvents *target = (ObsoleteEvents *)data;
+    ++target->index;
+    return destroy_for_client(display, event, (XPointer)&target->window);
+}
+
+/* Caller holds the nestable server transaction. Retire the complete snapshot
+ * before any focus, icons, properties or thumbnails can consult another XID. */
+void events_reap_destroyed(XEvent *current)
+{
+    XEvent destroyed;
+    Window target = current != NULL ? event_target(current) : None;
+    Client *client = client_find(target);
+
+    if (current != NULL && current->type == DestroyNotify) {
+        if (current->xdestroywindow.send_event) current->type = 0;
+        else if (client != NULL) client->destroyed = true;
+    }
+    /* A stale MapRequest/frame-extents request may belong to a window which
+     * died before it was ever managed. Preserve its DestroyNotify for tray
+     * and other owners, but never execute its obsolete requests. */
+    if (current != NULL && current->type != 0 && current->type != DestroyNotify &&
+        target != None && client == NULL) {
+        ObsoleteEvents match = {target, 0U, 0U};
+        if (XCheckIfEvent(wm.display, &destroyed, target_destroy, (XPointer)&match)) {
+            discard_obsolete_events(target, match.index - 1U);
+            XPutBackEvent(wm.display, &destroyed);
+            current->type = 0;
+        }
+    }
+    for (;;) {
+        size_t position = 0U;
+        if (!XCheckIfEvent(wm.display, &destroyed, managed_destroy, (XPointer)&position)) break;
+        Window window = destroyed.xdestroywindow.window;
+        Client *dead = client_find(window);
+        dead->destroyed = true;
+        discard_obsolete_events(window, position - 1U);
+    }
+    if (current != NULL && client != NULL && client->destroyed) current->type = 0;
+    client_reap_destroyed();
 }
 
 static void handle_map_request(const XMapRequestEvent *event)
@@ -26,22 +123,12 @@ static void handle_unmap_notify(const XUnmapEvent *event)
     Client *client = client_find(event->window);
 
     if (client != NULL) {
-        XEvent destroyed_event;
-
         if (client->ignore_unmap > 0U) {
             --client->ignore_unmap;
             return;
         }
-        /* A killed application's UnmapNotify precedes DestroyNotify.  If
-         * the latter is already queued, the client XID no longer exists. */
-        XSync(wm.display, False);
-        if (XCheckIfEvent(wm.display,
-                          &destroyed_event,
-                          destroy_for_client,
-                          (XPointer)&client->window)) {
-            client_unmanage(client, true);
-            return;
-        }
+        /* All deaths preceding this transaction were already retired. The
+         * server grab keeps this withdrawal alive through its cleanup. */
         client_unmanage(client, false);
         return;
     }
@@ -260,7 +347,7 @@ static void handle_map_notify(const XMapEvent *event)
     }
 }
 
-void events_dispatch(XEvent *event)
+static void dispatch_event(XEvent *event)
 {
     if (switcher_handle_event(event)) return;
     if (monitor_handle_event(event)) {
@@ -343,5 +430,17 @@ void events_dispatch(XEvent *event)
     default:
         break;
     }
+}
+
+void events_dispatch(XEvent *event)
+{
+    x11_transaction_begin();
+    events_reap_destroyed(event);
+    if (event->type != 0) dispatch_event(event);
+    /* WM-initiated XKillClient can itself destroy several windows inside
+     * this transaction. Reconcile before the final selector repaint. */
+    XSync(wm.display, False);
+    events_reap_destroyed(NULL);
     switcher_refresh();
+    x11_transaction_end();
 }

@@ -100,7 +100,7 @@ static void finish(bool confirm)
     XEvent destroyed;
     /* The release may precede a queued destruction. Validate while the server
      * is grabbed, and leave DestroyNotify for the normal client lifecycle. */
-    XGrabServer(wm.display);
+    x11_transaction_begin();
     XSync(wm.display, False);
     if (target != None && XCheckIfEvent(wm.display, &destroyed, destroyed_target, (XPointer)&target)) {
         XPutBackEvent(wm.display, &destroyed);
@@ -112,7 +112,7 @@ static void finish(bool confirm)
         if (confirm && client->minimized) client_restore(client);
         if (!client->minimized && client->visible) client_focus(client, true);
     }
-    XUngrabServer(wm.display);
+    x11_transaction_end();
 }
 
 void switcher_cleanup(void)

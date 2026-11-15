@@ -6,6 +6,16 @@ publicable resume los cambios y las pruebas realmente realizadas. Las capturas,
 logs, hashes de configuración personal, rutas de usuario y copias de instalación
 se conservan únicamente como evidencias locales excluidas de Git.
 
+## Investigación específica de BadWindow (rama independiente)
+
+Las referencias históricas a los ocho errores del cierre masivo y los cuatro
+GetProperty de Gedit se reproducen y analizan en
+[docs/BADWINDOW-AUDIT.md](docs/BADWINDOW-AUDIT.md). La corrección propuesta en
+`fix/x11-destroyed-clients` retira los clientes muertos por lotes y protege las
+operaciones dependientes; no cambia el manejador de errores ni sus registros.
+La versión estable instalada permanece intacta. Los apartados posteriores
+conservan el estado histórico de cada validación anterior.
+
 ## Hallazgos y correcciones
 
 | Gravedad | Ubicación | Reproducción / evidencia | Corrección |

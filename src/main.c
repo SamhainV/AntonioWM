@@ -116,7 +116,7 @@ static void scan_existing_windows(void)
     unsigned int child_count = 0U;
     unsigned int index;
 
-    XGrabServer(wm.display);
+    x11_transaction_begin();
 
     if (XQueryTree(wm.display,
                    wm.root,
@@ -161,7 +161,7 @@ static void scan_existing_windows(void)
         stacking_enforce();
     }
 
-    XUngrabServer(wm.display);
+    x11_transaction_end();
 }
 
 static bool claim_root_window(void)
@@ -350,6 +350,7 @@ bool wm_initialize(int argc, char **argv)
     }
 
     keyboard_grab_keys();
+    x11_transaction_begin();
     scan_existing_windows();
     ewmh_update_client_list();
     taskbar_update();
@@ -358,6 +359,7 @@ bool wm_initialize(int argc, char **argv)
 
     wm.running = true;
     XSync(wm.display, False);
+    x11_transaction_end();
 
     fprintf(stdout,
             "%s %s iniciado en %s (%dx%d)\n",
@@ -393,8 +395,11 @@ void wm_run(void)
         }
         /* Keep the clock current even while clients continuously generate
          * events; clock_tick() redraws only when the minute changes. */
+        x11_transaction_begin();
+        events_reap_destroyed(NULL);
         clock_tick();
         task_preview_tick();
+        x11_transaction_end();
         if (!wm.running || stop_requested != 0) {
             break;
         }
@@ -412,8 +417,11 @@ void wm_run(void)
             result = poll(&descriptor, 1U, timeout);
         }
         if (result == 0) {
+            x11_transaction_begin();
+            events_reap_destroyed(NULL);
             clock_tick();
             task_preview_tick();
+            x11_transaction_end();
         } else if (result < 0 && errno != EINTR) {
             perror(AWM_NAME ": poll");
             wm.running = false;
@@ -427,6 +435,8 @@ void wm_cleanup(void)
         return;
     }
 
+    x11_transaction_begin();
+    events_reap_destroyed(NULL);
     switcher_cleanup();
     keyboard_ungrab_keys();
     menu_cleanup();
@@ -464,6 +474,7 @@ void wm_cleanup(void)
     }
 
     XSync(wm.display, False);
+    x11_transaction_end();
     XCloseDisplay(wm.display);
     wm.display = NULL;
     task_preview_close_library();

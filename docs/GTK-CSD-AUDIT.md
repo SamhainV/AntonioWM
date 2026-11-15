@@ -3,6 +3,15 @@
 Fecha: 15 de noviembre de 2026. Base: `f51ab7a` (AntonioWM 0.4.15).
 Rama de trabajo: `fix/gtk-csd-moveresize`.
 
+## Seguimiento de BadWindow
+
+Los cuatro GetProperty registrados aquí corresponden a la validación original.
+Se han reproducido de nuevo junto con los ocho del cierre simultáneo de 30
+ventanas. La investigación y corrección de ciclo de vida se documentan en
+[BADWINDOW-AUDIT.md](BADWINDOW-AUDIT.md), en una rama independiente y sin
+instalarla sobre el gestor habitual. La prueba CSD de esa rama ya no admite
+exenciones de errores X11 de cierre.
+
 ## Diagnóstico
 
 La cabecera integrada de Gedit y la ausencia de la barra de AntonioWM son
@@ -163,10 +172,10 @@ Incidencias observadas, sin ocultarlas:
    su XID ya destruido. Se reprodujeron también con el código original en la
    prueba independiente de Alt. El manejador existente los considera
    recuperables: no hubo cierre del WM ni diagnóstico ASan/UBSan asociado.
-   La nueva prueba registra expresamente esos mensajes y sólo acepta ese
-   código/petición para XIDs cuyo cierre ha solicitado; cualquier otro
-   diagnóstico X11 o de sanitizador hace fallar la ejecución. No se afirma que
-   los logs estén totalmente libres de errores X11 de teardown.
+   En aquella validación la prueba registraba esos mensajes y aceptaba ese
+   código/petición para XIDs cuyo cierre había solicitado. Esa exención se
+   elimina en la rama de auditoría BadWindow: cualquier diagnóstico X11 hace
+   fallar la prueba. Véase el seguimiento al principio de este documento.
 
 No se probó en el escritorio activo ni se certifica toda combinación de GTK4,
 Qt, tema y compositor. Sí se reprodujo y corrigió el defecto con Gedit real y se

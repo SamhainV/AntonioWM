@@ -226,6 +226,7 @@ typedef struct {
 } DragState;
 
 struct Client {
+    bool destroyed;
     Window window;
     Window frame;
     Window titlebar;
@@ -430,6 +431,11 @@ bool icon_draw(Drawable drawable,
 
 /* events.c */
 void events_dispatch(XEvent *event);
+void events_reap_destroyed(XEvent *current);
+
+/* Nestable, single-event X11 critical sections; never held across poll(). */
+void x11_transaction_begin(void);
+void x11_transaction_end(void);
 
 /* client.c */
 Client *client_find(Window window);
@@ -438,6 +444,7 @@ ClientPart client_window_part(const Client *client, Window window);
 void client_manage(Window window, bool map_requested);
 void client_show(Client *client);
 void client_unmanage(Client *client, bool destroyed);
+void client_reap_destroyed(void);
 void client_cleanup_all(void);
 void client_focus(Client *client, bool raise);
 void client_note_focus(Client *client);
