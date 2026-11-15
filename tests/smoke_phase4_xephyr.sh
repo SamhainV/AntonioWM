@@ -550,7 +550,7 @@ EXTREME_FRAME_HEIGHT=$(frame_field "$EXTREME_HINTS" HEIGHT)
 ewmh_request close "$EXTREME_HINTS"
 wait_for_gone "$EXTREME_HINTS"
 
-DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool mousemove 250 250
+DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool mousemove 250 250 mousedown 1
 ewmh_request interactive "$SIZE_HINTS" 250 250 8
 sleep 0.1
 DISPLAY="$NESTED_CLIENT_DISPLAY" xdotool mousemove 340 300 mouseup 1

@@ -699,7 +699,12 @@ void client_unmanage(Client *client, bool destroyed)
         return;
     }
 
-    replacement = next_mapped_client(client, 1);
+    /* A transient dialog returns focus to its visible parent, rather than
+     * whichever unrelated application happens to follow it in list order. */
+    replacement = client_find(client->transient_for);
+    if (replacement == client || !can_receive_focus(replacement)) {
+        replacement = next_mapped_client(client, 1);
+    }
     if (replacement == client) {
         replacement = NULL;
     }
@@ -741,8 +746,7 @@ void client_cleanup_all(void)
     Client *client = wm.clients;
 
     wm.focused = NULL;
-    wm.drag.mode = DRAG_NONE;
-    wm.drag.client = NULL;
+    mouse_cancel_drag(wm.drag.client);
 
     while (client != NULL) {
         Client *next = client->next;
@@ -784,6 +788,7 @@ void client_set_visible(Client *client, bool visible)
         client_set_wm_state(client, NormalState);
         decor_redraw(client);
     } else {
+        mouse_cancel_drag(client);
         XUnmapWindow(wm.display, client->frame);
         client->visible = false;
         if (client->mapped) {

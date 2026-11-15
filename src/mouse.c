@@ -111,6 +111,19 @@ static void begin_drag(Client *client,
     if (client->fullscreen) {
         return;
     }
+    if (wm.drag.client != NULL) {
+        mouse_cancel_drag(wm.drag.client);
+    }
+    if (request_pointer_grab) {
+        result = XGrabPointer(wm.display, wm.root, False,
+                              ButtonReleaseMask | PointerMotionMask,
+                              GrabModeAsync, GrabModeAsync, None,
+                              mode == DRAG_MOVE ? wm.move_cursor : wm.resize_cursor,
+                              event->time);
+        if (result != GrabSuccess) {
+            return;
+        }
+    }
     if (client->maximized) {
         client_set_maximized(client, false);
     }
@@ -127,22 +140,10 @@ static void begin_drag(Client *client,
     wm.drag.resize_top = event->y_root < client->y + decor_outer_height(client) / 2;
     wm.drag.resize_horizontal = true;
     wm.drag.resize_vertical = true;
-    wm.drag.pointer_grabbed = false;
-
-    if (!request_pointer_grab) {
-        return;
-    }
-
-    result = XGrabPointer(wm.display,
-                          wm.root,
-                          False,
-                          ButtonReleaseMask | PointerMotionMask,
-                          GrabModeAsync,
-                          GrabModeAsync,
-                          None,
-                          mode == DRAG_MOVE ? wm.move_cursor : wm.resize_cursor,
-                          event->time);
-    wm.drag.pointer_grabbed = result == GrabSuccess;
+    wm.drag.pointer_grabbed = request_pointer_grab;
+    wm.drag.keyboard_grabbed = false;
+    wm.drag.keyboard_mode = false;
+    wm.drag.button = event->button;
 }
 
 static bool is_resize_part(ClientPart part)
@@ -264,12 +265,10 @@ void mouse_handle_button_release(XButtonEvent *event)
         }
         return;
     }
-    if (wm.drag.pointer_grabbed) {
-        XUngrabPointer(wm.display, event->time);
+    if (!wm.drag.keyboard_mode &&
+        (wm.drag.button == 0U || wm.drag.button == event->button)) {
+        mouse_cancel_drag(wm.drag.client);
     }
-    wm.drag.mode = DRAG_NONE;
-    wm.drag.client = NULL;
-    wm.drag.pointer_grabbed = false;
 }
 
 static void constrain_position(const Client *client,
@@ -312,7 +311,11 @@ void mouse_handle_motion(XMotionEvent *event)
         return;
     }
 
-    while (XCheckTypedEvent(wm.display, MotionNotify, &pending) != 0) {
+    /* Coalesce only adjacent motion events: never skip a release or cancel. */
+    while (!wm.drag.keyboard_mode && XPending(wm.display) != 0) {
+        XPeekEvent(wm.display, &pending);
+        if (pending.type != MotionNotify) break;
+        XNextEvent(wm.display, &pending);
         current = pending.xmotion;
     }
 
@@ -368,9 +371,9 @@ void mouse_begin_moveresize(Client *client,
                            int root_x,
                            int root_y,
                            int direction,
-                           Time time)
+                           unsigned int button)
 {
-    XButtonEvent event;
+    XButtonEvent event = {0};
 
     if (client == NULL) {
         return;
@@ -379,7 +382,9 @@ void mouse_begin_moveresize(Client *client,
         mouse_cancel_drag(client);
         return;
     }
-    if (direction < 0 || direction > 10) {
+    if (direction < 0 || direction > 10 || !client->visible ||
+        client->minimized || client->fullscreen ||
+        (direction <= 8 && button > 255U)) {
         return;
     }
 
@@ -390,20 +395,32 @@ void mouse_begin_moveresize(Client *client,
     event.window = wm.root;
     event.root = wm.root;
     event.subwindow = client->frame;
-    event.time = time;
+    /* EWMH supplies a button, never a timestamp. */
+    event.time = CurrentTime;
     event.x = root_x;
     event.y = root_y;
     event.x_root = root_x;
     event.y_root = root_y;
     event.state = 0U;
-    event.button = direction == 8 || direction == 10 ? Button1 : Button3;
+    event.button = button;
     event.same_screen = True;
 
     begin_drag(client,
                direction == 8 || direction == 10 ? DRAG_MOVE : DRAG_RESIZE,
                &event,
                true);
-    if (wm.drag.client != client || direction == 8 || direction == 10) {
+    if (wm.drag.client != client) {
+        return;
+    }
+    if (XGrabKeyboard(wm.display, wm.root, False, GrabModeAsync,
+                      GrabModeAsync, CurrentTime) != GrabSuccess) {
+        mouse_cancel_drag(client);
+        return;
+    }
+    wm.drag.keyboard_grabbed = true;
+    wm.drag.keyboard_mode = direction == 9 || direction == 10;
+    client_focus(client, true);
+    if (direction == 8 || direction == 10) {
         return;
     }
 
@@ -417,12 +434,47 @@ void mouse_begin_moveresize(Client *client,
 
 void mouse_cancel_drag(Client *client)
 {
-    if (wm.drag.client == client) {
+    if (client != NULL && wm.drag.client == client) {
         if (wm.drag.pointer_grabbed) {
             XUngrabPointer(wm.display, CurrentTime);
         }
+        if (wm.drag.keyboard_grabbed) {
+            XUngrabKeyboard(wm.display, CurrentTime);
+        }
+        wm.drag.keyboard_grabbed = false;
+        wm.drag.keyboard_mode = false;
+        wm.drag.button = 0U;
         wm.drag.mode = DRAG_NONE;
         wm.drag.client = NULL;
         wm.drag.pointer_grabbed = false;
     }
+}
+
+/* Consume drag keys before global shortcuts or application key bindings. */
+bool mouse_handle_drag_key(XKeyEvent *event)
+{
+    KeySym symbol;
+    XMotionEvent motion = {0};
+
+    if (!wm.drag.keyboard_grabbed) return false;
+    symbol = XLookupKeysym(event, 0);
+    if (symbol == XK_Escape || symbol == XK_Return || symbol == XK_KP_Enter) {
+        mouse_cancel_drag(wm.drag.client);
+        return true;
+    }
+    if (!wm.drag.keyboard_mode) return true;
+    motion.time = event->time;
+    motion.x_root = wm.drag.pointer_x;
+    motion.y_root = wm.drag.pointer_y;
+    if (symbol == XK_Left) motion.x_root -= 10;
+    else if (symbol == XK_Right) motion.x_root += 10;
+    else if (symbol == XK_Up) motion.y_root -= 10;
+    else if (symbol == XK_Down) motion.y_root += 10;
+    else return true;
+    mouse_handle_motion(&motion);
+    wm.drag.window_x = wm.drag.client->x;
+    wm.drag.window_y = wm.drag.client->y;
+    wm.drag.window_width = wm.drag.client->width;
+    wm.drag.window_height = wm.drag.client->height;
+    return true;
 }

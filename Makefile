@@ -120,3 +120,7 @@ config-icons-test:
 .PHONY: switcher-smoke
 switcher-smoke: all
 	./tests/run_switcher.sh
+
+.PHONY: csd-smoke
+csd-smoke: all
+	./tests/run_csd_moveresize.sh

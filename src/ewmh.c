@@ -1513,7 +1513,7 @@ bool ewmh_handle_client_message(const XClientMessageEvent *event)
                                               SHRT_MIN,
                                               SHRT_MAX),
                                (int)event->data.l[2],
-                               (Time)event->data.l[3]);
+                               (unsigned int)event->data.l[3]);
         return true;
     }
 
