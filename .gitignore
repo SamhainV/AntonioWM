@@ -12,3 +12,10 @@
 /.codex/
 
 /tests/__pycache__/
+
+/audit/
+/tools/__pycache__/
+*.pyc
+*.bak
+*.tar.gz
+*~

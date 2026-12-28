@@ -1,12 +1,16 @@
-# AntonioWM 0.4.15 — Selector Alt+Tab con miniaturas de ventanas
+# AntonioWM 0.4.16 — Estabilidad y rendimiento X11
 
 AntonioWM es un gestor de ventanas flotante para X11, escrito desde cero en C
-con Xlib. La versión 0.4.15 añade un selector Alt+Tab con miniaturas reales,
+con Xlib. La versión 0.4.15 incorporó un selector Alt+Tab con miniaturas reales,
 orden de uso reciente (MRU) y confirmación al soltar Alt. Conserva las
 miniaturas de la taskbar introducidas en 0.4.14.
 
 El proyecto sigue priorizando código directo y comprensible. No usa un toolkit
 gráfico, un compositor ni código procedente de otros gestores de ventanas.
+
+## Novedades de 0.4.16 (candidata)
+
+La integración de R5 limita las lecturas de entradas y propiedades X11, atiende los temporizadores bajo carga y agrupa las publicaciones EWMH. También corrige las ventanas visibles en todos los escritorios en LP64. Consulta las [notas de versión y regresiones conocidas](docs/0.4.16.md).
 
 ## Novedades de 0.4.15
 
@@ -438,7 +442,7 @@ La versión puede consultarse sin conectarse al servidor X:
 ./antoniowm -v
 ```
 
-Ambas órdenes imprimen `AntonioWM 0.4.15` y terminan correctamente
+Ambas órdenes imprimen `AntonioWM 0.4.16` y terminan correctamente
 aunque no exista `DISPLAY` o ya haya otro gestor controlando la pantalla.
 
 Objetivos disponibles:
@@ -1039,7 +1043,7 @@ AntonioWM/
 └── README.md
 ```
 
-## Límites deliberados de la versión 0.4.15
+## Límites deliberados de la versión 0.4.16
 
 - Fullscreen ocupa por defecto un único monitor. Aún no se implementa la
   solicitud opcional `_NET_WM_FULLSCREEN_MONITORS` para abarcar varios

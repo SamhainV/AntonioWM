@@ -1,3 +1,5 @@
+> La candidata R5 y sus límites se describen en las [notas de 0.4.16](0.4.16.md). Las mediciones de noviembre siguientes son históricas.
+
 # Auditoría de rendimiento de las transacciones X11
 
 Fecha: 15 de noviembre de 2026. Rama: `fix/x11-destroyed-clients`.
