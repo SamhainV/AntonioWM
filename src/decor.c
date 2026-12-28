@@ -675,6 +675,25 @@ static void draw_button(Client *client, Window button, ClientPart part)
     }
 }
 
+/* Mapping a desktop should not synchronously repaint every obscured caption
+ * while holding the server. Invalidate all decoration drawables; X supplies
+ * Expose for visible regions and the existing handler paints their final state.
+ * Explicit invalidation also handles retained backing contents and narrow bars. */
+void decor_invalidate(Client *client)
+{
+    Window windows[5];
+    if (client == NULL || client->frame == None || client->fullscreen ||
+        client->decor == CLIENT_DECOR_NONE) return;
+    windows[0] = client->frame;
+    windows[1] = client->titlebar;
+    windows[2] = client->button_minimize;
+    windows[3] = client->button_maximize;
+    windows[4] = client->button_close;
+    for (size_t i = 0U; i < sizeof(windows) / sizeof(windows[0]); ++i) {
+        if (windows[i] != None) XClearArea(wm.display, windows[i], 0, 0, 0U, 0U, True);
+    }
+}
+
 void decor_redraw(Client *client)
 {
     bool active;

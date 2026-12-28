@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "bounded_file.h"
 #include "config.h"
 
 #include <ctype.h>
@@ -524,17 +525,18 @@ void runtime_config_load(void)
 {
     char path[AWM_RUNTIME_PATH_LENGTH];
     char directory[AWM_RUNTIME_PATH_LENGTH];
-    char *line = NULL;
-    size_t line_capacity = 0U;
+    char *line;
+    char *contents;
+    char *cursor;
+    size_t length;
     unsigned long line_number = 0U;
-    FILE *file;
 
     load_defaults();
     if (!build_config_path(path, sizeof(path))) {
         return;
     }
-    file = fopen(path, "r");
-    if (file == NULL) {
+    contents = bounded_file_read(path, 1024U * 1024U, &length);
+    if (contents == NULL) {
         if (errno != ENOENT) {
             fprintf(stderr,
                     "%s: no se pudo leer la configuracion '%s': %s\n",
@@ -546,7 +548,8 @@ void runtime_config_load(void)
     }
     config_directory(path, directory, sizeof(directory));
 
-    while (getline(&line, &line_capacity, file) >= 0) {
+    cursor = contents;
+    while ((line = bounded_file_line(&cursor)) != NULL) {
         char *key;
         char *value;
         char *separator;
@@ -573,13 +576,6 @@ void runtime_config_load(void)
         }
         apply_value(key, value, directory, line_number);
     }
-    if (ferror(file) != 0) {
-        fprintf(stderr,
-                "%s: error al leer la configuracion '%s'\n",
-                AWM_NAME,
-                path);
-    }
-    free(line);
-    (void)fclose(file);
+    free(contents);
     fprintf(stdout, "%s: configuracion cargada desde %s\n", AWM_NAME, path);
 }

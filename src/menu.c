@@ -52,6 +52,7 @@ static size_t hovered_index;
 static size_t pressed_index;
 static size_t scroll_first;
 static bool open_menu;
+static bool default_switch_user_available;
 static bool has_selection;
 static bool has_hover;
 static bool has_press;
@@ -121,7 +122,7 @@ static const char *switch_user_command(void)
     if (wm.config.system_switch_user_command[0] != '\0') {
         return wm.config.system_switch_user_command;
     }
-    return executable_available("gdmflexiserver") ? "gdmflexiserver" : NULL;
+    return default_switch_user_available ? "gdmflexiserver" : NULL;
 }
 
 static const char *files_command(void)
@@ -633,6 +634,9 @@ bool menu_initialize(void)
     XSetWindowAttributes attributes;
     unsigned long mask;
 
+    /* Resolve PATH once before event dispatch/server transactions. Installing
+     * a new default helper takes effect on the next WM initialization. */
+    default_switch_user_available = executable_available("gdmflexiserver");
     load_application_icons();
     memset(&attributes, 0, sizeof(attributes));
     attributes.override_redirect = True;

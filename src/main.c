@@ -385,15 +385,17 @@ void wm_run(void)
     while (wm.running && stop_requested == 0) {
         struct pollfd descriptor;
         int result;
+        unsigned int processed = 0U;
 
         while (wm.running && stop_requested == 0 &&
-               XPending(wm.display) > 0) {
+               processed < 256U && XPending(wm.display) > 0) {
             XEvent event;
 
             XNextEvent(wm.display, &event);
-            events_dispatch(&event);
+            processed += events_dispatch_batch(&event, 256U - processed);
         }
-        /* Keep the clock current even while clients continuously generate
+        /* Bound each batch so timers run even during a continuous flood.
+         * Keep the clock current even while clients continuously generate
          * events; clock_tick() redraws only when the minute changes. */
         x11_transaction_begin();
         events_reap_destroyed(NULL);

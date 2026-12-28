@@ -6,6 +6,11 @@ XFT_CFLAGS ?= $(shell pkg-config --cflags xft 2>/dev/null || \
 XFT_LIBS ?= $(shell pkg-config --libs xft 2>/dev/null || printf '%s' '-lXft')
 CPPFLAGS += -D_POSIX_C_SOURCE=200809L -Iinclude -I. $(XFT_CFLAGS)
 
+HARDEN_CPPFLAGS ?= -D_FORTIFY_SOURCE=2
+HARDEN_CFLAGS ?= -fstack-protector-strong -fPIE
+HARDEN_LDFLAGS ?= -pie -Wl,-z,relro,-z,now
+CPPFLAGS += $(HARDEN_CPPFLAGS)
+
 CFLAGS ?= -O2
 CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 \
           -Wundef -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes
@@ -14,7 +19,7 @@ LDFLAGS ?=
 LDLIBS += -lX11 -lXrandr -lXinerama $(XFT_LIBS) -lfontconfig -lXrender -lz -ldl
 
 TARGET := antoniowm
-SOURCES := src/main.c src/x11.c src/events.c src/client.c src/keyboard.c src/mouse.c \
+SOURCES := src/main.c src/x11.c src/events.c src/event_batch.c src/client.c src/client_index.c src/keyboard.c src/mouse.c \
            src/desktop.c src/ewmh.c src/hints.c src/stacking.c src/draw.c \
            src/decor.c src/clock.c src/taskbar.c src/menu.c \
            src/tray.c src/desktop_entries.c src/runtime_config.c src/icon.c \
@@ -35,15 +40,15 @@ TEST_TRAY := tests/awm-tray-client
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
-	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+	$(CC) $(HARDEN_CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
 build/%.o: src/%.c include/wm.h config.h
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
 debug:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-O0 -g3 -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wundef -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes" all
+	$(MAKE) HARDEN_CPPFLAGS= CFLAGS="-O0 -g3 -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wundef -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes" all
 
 check:
 	$(MAKE) clean
@@ -53,22 +58,22 @@ test-client: $(TEST_CLIENT) $(TEST_EWMH) $(TEST_PIXEL) $(TEST_CLIPBOARD) \
 	$(TEST_DESKTOP_ENTRIES) $(TEST_TRAY)
 
 $(TEST_CLIENT): tests/test_client.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
 
 $(TEST_EWMH): tests/ewmh_request.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
 
 $(TEST_PIXEL): tests/pixel_probe.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
 
 $(TEST_CLIPBOARD): tests/clipboard_helper.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< -lX11
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $< -lX11
 
 $(TEST_DESKTOP_ENTRIES): tests/desktop_entries_test.c src/desktop_entries.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 $(TEST_TRAY): tests/tray_client.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< -lX11
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o $@ $< -lX11
 
 smoke: all test-client
 	./tests/test_desktop_entries.sh
@@ -114,8 +119,10 @@ clean:
 
 .PHONY: config-icons-test
 config-icons-test:
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o /tmp/awm-config-icons-test tests/config_icons_test.c src/runtime_config.c src/icon.c $(LDLIBS)
-	/tmp/awm-config-icons-test
+	@set -eu; test_dir=$$(mktemp -d /tmp/awm-config-icons.XXXXXX); \
+	trap 'rm -rf "$$test_dir"' EXIT HUP INT TERM; \
+	$(CC) $(CPPFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(HARDEN_LDFLAGS) $(LDFLAGS) -o "$$test_dir/test" tests/config_icons_test.c src/runtime_config.c src/icon.c $(LDLIBS); \
+	"$$test_dir/test"
 
 .PHONY: switcher-smoke
 switcher-smoke: all

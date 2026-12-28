@@ -48,29 +48,7 @@ static void detach_client(Client *client)
 
 static bool supports_protocol(const Client *client, Atom protocol)
 {
-    Atom *protocols = NULL;
-    int protocol_count = 0;
-    int index;
-    bool supported = false;
-
-    if (XGetWMProtocols(wm.display,
-                        client->window,
-                        &protocols,
-                        &protocol_count) == 0) {
-        return false;
-    }
-
-    for (index = 0; index < protocol_count; ++index) {
-        if (protocols[index] == protocol) {
-            supported = true;
-            break;
-        }
-    }
-
-    if (protocols != NULL) {
-        XFree(protocols);
-    }
-    return supported;
+    return hints_supports_protocol(client->window, protocol);
 }
 
 static void send_protocol(Client *client, Atom protocol)
@@ -310,47 +288,50 @@ void client_set_wm_state(Client *client, long state)
                     2);
 }
 
+/* Read a bounded prefix rather than XGetTextProperty/XFetchName, which fetch
+ * the entire client-controlled property while the server is grabbed. */
+static char *read_title(Window window, Atom name, Atom expected_type)
+{
+    const size_t limit = 4096U;
+    Atom type;
+    int format;
+    unsigned long count, after;
+    unsigned char *data = NULL;
+    char *title = NULL;
+
+    if (XGetWindowProperty(wm.display, window, name, 0L, 1025L, False,
+                           expected_type, &type, &format, &count, &after,
+                           &data) == Success && type == expected_type &&
+        format == 8 && count > 0UL && data != NULL) {
+        size_t bytes = count > limit ? limit : (size_t)count;
+
+        /* Do not retain a partial UTF-8 character at the prefix boundary. */
+        if (expected_type == wm.atoms.utf8_string && count > limit) {
+            while (bytes > 0U && (data[bytes] & 0xc0U) == 0x80U) --bytes;
+        }
+        title = malloc(bytes + 1U);
+        if (title != NULL) {
+            memcpy(title, data, bytes);
+            title[bytes] = '\0';
+        }
+    }
+    if (data != NULL) XFree(data);
+    return title;
+}
+
 void client_update_title(Client *client)
 {
-    XTextProperty property;
-    char *new_title = NULL;
+    char *new_title;
 
-    if (client == NULL) {
-        return;
-    }
-
-    memset(&property, 0, sizeof(property));
-    if (XGetTextProperty(wm.display,
-                         client->window,
-                         &property,
-                         wm.atoms.net_wm_name) != 0 &&
-        property.value != NULL) {
-        if (property.nitems > 0UL && property.format == 8) {
-            size_t bytes = (size_t)property.nitems;
-
-            new_title = malloc(bytes + 1U);
-            if (new_title != NULL) {
-                memcpy(new_title, property.value, bytes);
-                new_title[bytes] = '\0';
-            }
-        }
-        XFree(property.value);
-    }
-
+    if (client == NULL) return;
+    new_title = read_title(client->window, wm.atoms.net_wm_name,
+                           wm.atoms.utf8_string);
     if (new_title == NULL) {
-        char *legacy_title = NULL;
-
-        if (XFetchName(wm.display, client->window, &legacy_title) != 0 &&
-            legacy_title != NULL) {
-            new_title = duplicate_string(legacy_title);
-            XFree(legacy_title);
-        }
+        new_title = read_title(client->window, XA_WM_NAME, XA_STRING);
     }
-
-    if (new_title == NULL) {
-        new_title = duplicate_string("(sin titulo)");
-    }
-
+    if (new_title == NULL) new_title = duplicate_string("(sin titulo)");
+    /* Preserve the previous title if even the fallback allocation fails. */
+    if (new_title == NULL) return;
     free(client->title);
     client->title = new_title;
     decor_redraw(client);
@@ -790,7 +771,7 @@ void client_cleanup_all(void)
     wm.clients_tail = NULL;
 }
 
-void client_set_visible(Client *client, bool visible)
+static void set_visible(Client *client, bool visible, bool deferred_paint)
 {
     if (client == NULL || client->visible == visible) {
         return;
@@ -807,7 +788,8 @@ void client_set_visible(Client *client, bool visible)
         XMapWindow(wm.display, client->window);
         client->visible = true;
         client_set_wm_state(client, NormalState);
-        decor_redraw(client);
+        if (deferred_paint) decor_invalidate(client);
+        else decor_redraw(client);
     } else {
         mouse_cancel_drag(client);
         XUnmapWindow(wm.display, client->frame);
@@ -821,6 +803,18 @@ void client_set_visible(Client *client, bool visible)
     }
     stacking_enforce();
     taskbar_update();
+}
+
+void client_set_visible(Client *client, bool visible)
+{
+    set_visible(client, visible, false);
+}
+
+/* Bulk desktop mapping uses Expose; single-window map/restore keeps its
+ * existing immediate paint and avoids redundant invalidation events. */
+void client_show_for_desktop(Client *client)
+{
+    set_visible(client, true, true);
 }
 
 static void set_client_geometry(Client *client,

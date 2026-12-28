@@ -41,6 +41,11 @@ typedef struct {
     int64_t deadline_ms;
 } TaskPreview;
 
+#ifndef AWM_SAVED_PREVIEW_LIMIT
+#define AWM_SAVED_PREVIEW_LIMIT (64U * 1024U * 1024U)
+#endif
+static size_t saved_preview_bytes;
+
 static TaskPreview preview;
 
 static int minimum_int(int first, int second)
@@ -98,6 +103,8 @@ static void unredirect_client(Client *client, bool destroyed)
         XFreePixmap(wm.display, client->preview_pixmap);
         client->preview_pixmap = None;
     }
+    saved_preview_bytes -= client->preview_bytes;
+    client->preview_bytes = 0U;
     client->preview_pixmap_width = 0U;
     client->preview_pixmap_height = 0U;
     if (client->preview_redirected && !destroyed && preview.available) {
@@ -716,10 +723,23 @@ void task_preview_before_minimize(Client *client)
         XFreePixmap(wm.display, client->preview_pixmap);
         client->preview_pixmap = None;
     }
+    saved_preview_bytes -= client->preview_bytes;
+    client->preview_bytes = 0U;
     if (!preview.available || !client->mapped || !client->visible) {
         return;
     }
     if (name_client_pixmap(client, &pixmap, &width, &height)) {
+        /* Conservative storage estimate for retained named pixmaps. This does
+         * not claim to cap the X server's live Composite backing stores. */
+        uint64_t bytes = (uint64_t)width * height *
+                         (DefaultDepth(wm.display, wm.screen) <= 32 ? 4U : 8U);
+        if (bytes > AWM_SAVED_PREVIEW_LIMIT - saved_preview_bytes) {
+            XFreePixmap(wm.display, pixmap);
+            unredirect_client(client, false);
+            return;
+        }
+        client->preview_bytes = (size_t)bytes;
+        saved_preview_bytes += client->preview_bytes;
         client->preview_pixmap = pixmap;
         client->preview_pixmap_width = width;
         client->preview_pixmap_height = height;

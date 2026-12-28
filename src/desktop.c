@@ -157,6 +157,40 @@ void desktop_forget_client(const Client *client)
     }
 }
 
+static bool show_desktop_in_stacking_order(unsigned int desktop)
+{
+    Window root_return, parent_return, *children = NULL;
+    unsigned int count = 0U;
+    ClientFrameIndex index;
+    bool needed = false;
+    for (Client *client = wm.clients; client != NULL; client = client->next) {
+        if ((client->desktop == desktop || client->sticky) && client->mapped &&
+            !client->minimized && !client->visible) { needed = true; break; }
+    }
+    if (!needed) return true;
+    if (!client_frame_index_create(&index)) return false;
+    if (!XQueryTree(wm.display, wm.root, &root_return, &parent_return,
+                    &children, &count)) {
+        client_frame_index_destroy(&index);
+        return false;
+    }
+    /* Mapping does not raise frames. Map topmost first so the server does not
+     * repeatedly expose/repaint windows which the next map immediately covers. */
+    for (unsigned int i = count; i > 0U; --i) {
+        Client *client = client_frame_index_find(&index, children[i - 1U]);
+        if (client != NULL && (client->desktop == desktop || client->sticky) &&
+            client->mapped && !client->minimized) client_show_for_desktop(client);
+    }
+    XFree(children);
+    client_frame_index_destroy(&index);
+    /* Preserve the old fallback for frames absent from the root snapshot. */
+    for (Client *client = wm.clients; client != NULL; client = client->next) {
+        if ((client->desktop == desktop || client->sticky) && client->mapped &&
+            !client->minimized && !client->visible) client_show_for_desktop(client);
+    }
+    return true;
+}
+
 void desktop_switch(unsigned int desktop)
 {
     Client *client;
@@ -179,10 +213,12 @@ void desktop_switch(unsigned int desktop)
     wm.current_desktop = desktop;
     ewmh_recalculate_workarea();
 
-    for (client = wm.clients; client != NULL; client = client->next) {
-        if ((client->desktop == desktop || client->sticky) && client->mapped &&
-            !client->minimized) {
-            client_set_visible(client, true);
+    if (!show_desktop_in_stacking_order(desktop)) {
+        for (client = wm.clients; client != NULL; client = client->next) {
+            if ((client->desktop == desktop || client->sticky) && client->mapped &&
+                !client->minimized) {
+                client_show_for_desktop(client);
+            }
         }
     }
 

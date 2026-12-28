@@ -74,6 +74,7 @@ typedef struct {
     unsigned int width;
     unsigned int height;
     unsigned char *rgba;
+    size_t allocation_bytes;
 } IconImage;
 
 typedef struct Client Client;
@@ -292,6 +293,7 @@ struct Client {
     Pixmap preview_pixmap;
     unsigned int preview_pixmap_width;
     unsigned int preview_pixmap_height;
+    size_t preview_bytes;
     bool preview_redirected;
     uint64_t focus_serial;
 
@@ -432,12 +434,14 @@ bool icon_draw(Drawable drawable,
 
 /* events.c */
 void events_dispatch(XEvent *event);
+unsigned int events_dispatch_batch(XEvent *event, unsigned int limit);
 void events_reap_destroyed(XEvent *current);
 
 /* Nestable, single-event X11 critical sections; never held across poll(). */
 void x11_transaction_begin(void);
 void x11_transaction_end(void);
 bool x11_transaction_active(void);
+uint64_t x11_transaction_serial(void);
 
 /* client.c */
 Client *client_find(Window window);
@@ -458,6 +462,7 @@ void client_configure_request(const XConfigureRequestEvent *event);
 void client_apply_size_hints(Client *client, int *width, int *height);
 void client_set_wm_state(Client *client, long state);
 void client_set_visible(Client *client, bool visible);
+void client_show_for_desktop(Client *client);
 void client_set_maximized(Client *client, bool maximized);
 void client_toggle_maximized(Client *client);
 void client_set_fullscreen(Client *client, bool fullscreen);
@@ -558,6 +563,7 @@ void decor_apply_geometry(Client *client);
 void decor_move(Client *client, int x, int y);
 void decor_set_active(Client *client, bool active);
 void decor_redraw(Client *client);
+void decor_invalidate(Client *client);
 void decor_handle_expose(const XExposeEvent *event);
 void decor_handle_enter(const XCrossingEvent *event);
 void decor_handle_leave(const XCrossingEvent *event);
@@ -661,7 +667,16 @@ void ewmh_set_frame_extents(const Client *client);
 void ewmh_update_client_state(const Client *client);
 void ewmh_clear_client_properties(const Client *client);
 void ewmh_update_active_window(void);
+typedef struct {
+    Client **entries;
+    size_t count;
+} ClientFrameIndex;
+bool client_frame_index_create(ClientFrameIndex *index);
+Client *client_frame_index_find(const ClientFrameIndex *index, Window frame);
+void client_frame_index_destroy(ClientFrameIndex *index);
+
 void ewmh_update_client_list(void);
+void ewmh_flush_client_list(void);
 void ewmh_update_desktop_properties(void);
 void ewmh_refresh_strut(Client *client);
 void ewmh_recalculate_workarea(void);
@@ -676,6 +691,7 @@ bool ewmh_handle_client_message(const XClientMessageEvent *event);
 void hints_initialize_client(Client *client);
 void hints_refresh_transient(Client *client);
 void hints_refresh_window_type(Client *client);
+bool hints_supports_protocol(Window window, Atom wanted);
 void hints_refresh_focus_model(Client *client);
 void hints_refresh_urgency(Client *client);
 void hints_apply_size(Client *client, int *width, int *height);
@@ -687,6 +703,7 @@ ClientDecor hints_requested_decor(const Client *client);
 void stacking_raise(Client *client);
 void stacking_lower(Client *client);
 void stacking_enforce(void);
+void stacking_flush(void);
 void stacking_restack_request(Client *client, Window sibling, int detail);
 
 #endif

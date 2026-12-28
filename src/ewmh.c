@@ -1,4 +1,6 @@
 #include "wm.h"
+
+static bool client_list_pending;
 #include "config.h"
 
 #include <limits.h>
@@ -420,6 +422,7 @@ void ewmh_initialize(void)
 
 void ewmh_cleanup(void)
 {
+    client_list_pending = false;
     Atom properties[] = {
         wm.atoms.net_supported,
         wm.atoms.net_supporting_wm_check,
@@ -700,11 +703,23 @@ void ewmh_update_active_window(void)
                     1);
 }
 
+/* Coalesce publication only while other X connections are excluded. The
+ * final tree is queried after stacking/switcher flush, preserving unmapped
+ * frames and the server's actual bottom-to-top order. */
 void ewmh_update_client_list(void)
+{
+    client_list_pending = true;
+    if (!x11_transaction_active()) ewmh_flush_client_list();
+}
+
+void ewmh_flush_client_list(void)
+
 {
     Client *client;
     Window *clients;
     Window *stacking;
+    ClientFrameIndex frames;
+    bool indexed;
     size_t client_count = 0U;
     size_t index = 0U;
     size_t stacking_count = 0U;
@@ -714,15 +729,20 @@ void ewmh_update_client_list(void)
     unsigned int child_count = 0U;
     unsigned int child_index;
 
+    if (!client_list_pending) return;
+    client_list_pending = false;
+
     for (client = wm.clients; client != NULL; client = client->next) {
         ++client_count;
     }
 
     clients = client_count > 0U ? calloc(client_count, sizeof(*clients)) : NULL;
     stacking = client_count > 0U ? calloc(client_count, sizeof(*stacking)) : NULL;
+    indexed = client_frame_index_create(&frames);
 
     for (client = wm.clients; client != NULL && clients != NULL; client = client->next) {
-        clients[index++] = client->window;
+        clients[index] = client->window;
+        ++index;
     }
 
     if (client_count == 0U || clients == NULL) {
@@ -746,10 +766,16 @@ void ewmh_update_client_list(void)
                    &children,
                    &child_count) != 0) {
         for (child_index = 0U; child_index < child_count; ++child_index) {
-            Client *stacked = client_find_any(children[child_index]);
-
-            if (stacked != NULL && stacked->frame == children[child_index]) {
-                stacking[stacking_count++] = stacked->window;
+            if (indexed) {
+                Client *entry = client_frame_index_find(&frames, children[child_index]);
+                if (entry != NULL) stacking[stacking_count++] = entry->window;
+            } else {
+                /* Allocation failure retains the original bounded-lifetime
+                 * lookup rather than dropping a valid stacking publication. */
+                Client *stacked = client_find_any(children[child_index]);
+                if (stacked != NULL && stacked->frame == children[child_index]) {
+                    stacking[stacking_count++] = stacked->window;
+                }
             }
         }
     }
@@ -772,6 +798,7 @@ void ewmh_update_client_list(void)
     }
     free(clients);
     free(stacking);
+    client_frame_index_destroy(&frames);
 }
 
 static bool get_cardinal_array(Window window,
@@ -1458,7 +1485,9 @@ bool ewmh_handle_client_message(const XClientMessageEvent *event)
     }
 
     if (event->message_type == wm.atoms.net_wm_desktop) {
-        unsigned long desktop = (unsigned long)event->data.l[0];
+        /* Normalize the protocol's 32-bit CARDINAL before the sticky sentinel
+         * check: Xlib can sign-extend this ClientMessage field on LP64. */
+        unsigned long desktop = (unsigned long)event->data.l[0] & 0xffffffffUL;
 
         if (desktop == 0xffffffffUL) {
             client->sticky = true;

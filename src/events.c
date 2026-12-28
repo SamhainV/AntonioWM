@@ -55,13 +55,22 @@ static void discard_obsolete_events(Window window, size_t before_destroy)
     }
 }
 
+typedef struct {
+    size_t position;
+    bool any_destroy;
+} DestroyScan;
+
+static uint64_t snapshot_serial;
+static bool snapshot_has_destroy;
+
 static Bool managed_destroy(Display *display, XEvent *event, XPointer data)
 {
-    size_t *position = (size_t *)data;
+    DestroyScan *scan = (DestroyScan *)data;
     (void)display;
-    ++*position;
-    return event->type == DestroyNotify && !event->xdestroywindow.send_event &&
-           client_find(event->xdestroywindow.window) != NULL;
+    ++scan->position;
+    if (event->type != DestroyNotify || event->xdestroywindow.send_event) return False;
+    scan->any_destroy = true;
+    return client_find(event->xdestroywindow.window) != NULL;
 }
 
 static Bool target_destroy(Display *display, XEvent *event, XPointer data)
@@ -78,16 +87,20 @@ void events_reap_destroyed(XEvent *current)
     XEvent destroyed;
     Window target = current != NULL ? event_target(current) : None;
     Client *client = client_find(target);
+    uint64_t serial = x11_transaction_serial();
+    bool scan_needed = snapshot_serial != serial;
+    bool current_death = false;
 
     if (current != NULL && current->type == DestroyNotify) {
         if (current->xdestroywindow.send_event) current->type = 0;
-        else if (client != NULL) client->destroyed = true;
+        else if (client != NULL) { client->destroyed = true; current_death = true; }
     }
     /* A stale MapRequest/frame-extents request may belong to a window which
      * died before it was ever managed. Preserve its DestroyNotify for tray
      * and other owners, but never execute its obsolete requests. */
     if (current != NULL && current->type != 0 && current->type != DestroyNotify &&
-        target != None && client == NULL) {
+        target != None && client == NULL &&
+        (scan_needed || snapshot_has_destroy)) {
         ObsoleteEvents match = {target, 0U, 0U};
         if (XCheckIfEvent(wm.display, &destroyed, target_destroy, (XPointer)&match)) {
             discard_obsolete_events(target, match.index - 1U);
@@ -95,16 +108,27 @@ void events_reap_destroyed(XEvent *current)
             current->type = 0;
         }
     }
-    for (;;) {
-        size_t position = 0U;
-        if (!XCheckIfEvent(wm.display, &destroyed, managed_destroy, (XPointer)&position)) break;
-        Window window = destroyed.xdestroywindow.window;
-        Client *dead = client_find(window);
-        dead->destroyed = true;
-        discard_obsolete_events(window, position - 1U);
+    /* The outer grab freezes other X connections. A notification batch can
+     * reuse this complete death snapshot until that grab is released. The
+     * only WM-initiated client death (XKillClient) invalidates it explicitly.
+     * This cache never crosses an outer transaction or an XID lifetime. */
+    if (scan_needed) {
+        for (;;) {
+            DestroyScan scan = {0U, false};
+            if (!XCheckIfEvent(wm.display, &destroyed, managed_destroy,
+                               (XPointer)&scan)) {
+                snapshot_has_destroy = scan.any_destroy;
+                break;
+            }
+            Window window = destroyed.xdestroywindow.window;
+            Client *dead = client_find(window);
+            dead->destroyed = true;
+            discard_obsolete_events(window, scan.position - 1U);
+        }
+        snapshot_serial = serial;
     }
     if (current != NULL && client != NULL && client->destroyed) current->type = 0;
-    client_reap_destroyed();
+    if (scan_needed || current_death) client_reap_destroyed();
 }
 
 static void handle_map_request(const XMapRequestEvent *event)
@@ -441,6 +465,7 @@ void events_dispatch(XEvent *event)
      * this transaction. Reconcile before the final selector repaint. */
     if (wm.client_kill_pending) {
         wm.client_kill_pending = false;
+        snapshot_serial = 0U;
         XSync(wm.display, False);
         events_reap_destroyed(NULL);
     }

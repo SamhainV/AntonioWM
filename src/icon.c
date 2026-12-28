@@ -2,16 +2,37 @@
 
 #include <X11/Xutil.h>
 
+#include <fcntl.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <zlib.h>
 
+#define PNG_MAX_FILE_SIZE (64U * 1024U * 1024U)
 #define PNG_MAX_CHUNK_SIZE (32U * 1024U * 1024U)
 #define PNG_MAX_DIMENSION 2048U
 #define PNG_MAX_PIXELS (4U * 1024U * 1024U)
+
+/* Owned decoded RGBA caches only, not client/server allocations or decoder
+ * scratch memory. Failed admission uses the existing no-icon fallback. */
+#ifndef AWM_ICON_CACHE_LIMIT
+#define AWM_ICON_CACHE_LIMIT (32U * 1024U * 1024U)
+#endif
+static size_t icon_cache_bytes;
+
+static bool allocate_rgba(IconImage *image, size_t bytes)
+{
+    if (bytes > AWM_ICON_CACHE_LIMIT - icon_cache_bytes) return false;
+    image->rgba = malloc(bytes);
+    if (image->rgba == NULL) return false;
+    image->allocation_bytes = bytes;
+    icon_cache_bytes += bytes;
+    return true;
+}
 
 typedef struct {
     unsigned int width;
@@ -135,6 +156,7 @@ static bool read_png(FILE *file, PngData *png)
         137U, 80U, 78U, 71U, 13U, 10U, 26U, 10U
     };
     unsigned char file_signature[8];
+    size_t remaining = PNG_MAX_FILE_SIZE - sizeof(file_signature);
 
     if (fread(file_signature, 1U, sizeof(file_signature), file) !=
             sizeof(file_signature) ||
@@ -158,9 +180,12 @@ static bool read_png(FILE *file, PngData *png)
             return false;
         }
         length = read_u32(length_bytes);
-        if (length > PNG_MAX_CHUNK_SIZE) {
+        /* Bound aggregate ancillary chunks too, including a growing file. */
+        if (remaining < 12U || length > PNG_MAX_CHUNK_SIZE ||
+            (size_t)length > remaining - 12U) {
             return false;
         }
+        remaining -= (size_t)length + 12U;
         if (length > 0U) {
             chunk = malloc((size_t)length);
             if (chunk == NULL ||
@@ -470,8 +495,7 @@ static bool convert_rgba(const PngData *png,
         !multiply_size(pixel_count, 4U, &rgba_size)) {
         return false;
     }
-    image->rgba = malloc(rgba_size);
-    if (image->rgba == NULL) {
+    if (!allocate_rgba(image, rgba_size)) {
         return false;
     }
     image->width = png->width;
@@ -503,6 +527,8 @@ bool icon_load_png(const char *path, IconImage *image)
 {
     PngData png;
     FILE *file;
+    int descriptor;
+    struct stat status;
     unsigned int channels;
     unsigned int bits_per_pixel;
     size_t row_bits;
@@ -520,10 +546,20 @@ bool icon_load_png(const char *path, IconImage *image)
     if (path == NULL || path[0] == '\0' || image == NULL) {
         return false;
     }
-    memset(image, 0, sizeof(*image));
+    icon_free(image);
     memset(&png, 0, sizeof(png));
-    file = fopen(path, "rb");
+    /* Icon paths may come from .desktop files. Never wait for a FIFO writer
+     * or read devices in the WM thread; inspect the same opened inode. */
+    descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (descriptor < 0) return false;
+    if (fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode) ||
+        status.st_size < 0 || (uintmax_t)status.st_size > PNG_MAX_FILE_SIZE) {
+        close(descriptor);
+        return false;
+    }
+    file = fdopen(descriptor, "rb");
     if (file == NULL) {
+        close(descriptor);
         return false;
     }
     parsed = read_png(file, &png);
@@ -586,6 +622,7 @@ void icon_free(IconImage *image)
     if (image == NULL) {
         return;
     }
+    icon_cache_bytes -= image->allocation_bytes;
     free(image->rgba);
     memset(image, 0, sizeof(*image));
 }
@@ -769,8 +806,7 @@ static bool icon_load_net(Window window, unsigned int size, IconImage *image)
         offset += pixels;
     }
     if (best_pixels != 0U) {
-        image->rgba = malloc(best_pixels * 4U);
-        if (image->rgba != NULL) {
+        if (allocate_rgba(image, best_pixels * 4U)) {
             size_t index;
             image->width = width;
             image->height = height;
@@ -837,8 +873,7 @@ static bool icon_load_hints(Window window, IconImage *image)
                          width, height, 1UL, ZPixmap);
         if (mask == NULL || hints_read_failed) goto done;
     }
-    image->rgba = malloc((size_t)width * height * 4U);
-    if (image->rgba == NULL) goto done;
+    if (!allocate_rgba(image, (size_t)width * height * 4U)) goto done;
     image->width = width;
     image->height = height;
     for (unsigned int row = 0U; row < height; ++row) {

@@ -104,6 +104,13 @@ static void restart(unsigned int count, bool invalid)
         if (i >= 25 && current != (Window)~0UL &&
             cardinal(root, "_NET_NUMBER_OF_DESKTOPS") == count &&
             named("AntonioWM Panel", true) != None) {
+            /* A panel can exist before initialization finishes. A managed map
+             * confirms that the restarted WM is actually dispatching events. */
+            Window ping = XCreateSimpleWindow(wm.display, root, 5, 5, 20, 20, 0, 0, 0);
+            XMapWindow(wm.display, ping);
+            XFlush(wm.display);
+            wait_cardinal(ping, "WM_STATE", NormalState);
+            XDestroyWindow(wm.display, ping);
             desktop_count = count; pause_ms(150); return;
         }
     }
@@ -210,8 +217,10 @@ int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     assert(argc == 2); config_path = argv[1];
-    /* The runner owns :96. Never silently run this on the user's display. */
-    assert(getenv("DISPLAY") && strcmp(getenv("DISPLAY"), ":96") == 0);
+    /* Match the explicit private display selected by the supervised runner. */
+    const char *test_display = getenv("INTEGRATION_TEST_DISPLAY");
+    assert(test_display != NULL && getenv("DISPLAY") != NULL &&
+           strcmp(getenv("DISPLAY"), test_display) == 0);
     wm.display = XOpenDisplay(NULL); assert(wm.display);
     wm.screen = DefaultScreen(wm.display); root = DefaultRootWindow(wm.display);
     wm.atoms.net_wm_icon = atom("_NET_WM_ICON"); XSetErrorHandler(on_error);
@@ -304,7 +313,12 @@ int main(int argc, char **argv)
     message(root, "_NET_CURRENT_DESKTOP", 3, 0, 0, 0, 0);
     message(a, "_NET_ACTIVE_WINDOW", 2, 0, 0, 0, 0);
     message(a, "_NET_WM_STATE", 1, (long)atom("_NET_WM_STATE_FULLSCREEN"), 0, 2, 0);
-    XWindowAttributes attr; XGetWindowAttributes(wm.display, a, &attr);
+    XWindowAttributes attr;
+    for (int i = 0; i < 200; ++i) {
+        XGetWindowAttributes(wm.display, a, &attr);
+        if (attr.width == DisplayWidth(wm.display, wm.screen)) break;
+        pause_ms(20);
+    }
     assert(attr.width == DisplayWidth(wm.display, wm.screen));
     message(a, "_NET_WM_STATE", 0, (long)atom("_NET_WM_STATE_FULLSCREEN"), 0, 2, 0);
     for (int i = 0; i < 5; ++i) repeat_cycle(a);

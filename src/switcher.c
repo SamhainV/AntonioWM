@@ -12,7 +12,11 @@ typedef struct {
     size_t rank;
     Pixmap image;
     bool attempted;
+    size_t bytes;
 } SwitcherEntry;
+
+#define SNAPSHOT_BYTE_LIMIT (16U * 1024U * 1024U)
+static size_t snapshot_bytes;
 
 static Window popup;
 static GC image_gc;
@@ -66,6 +70,8 @@ static bool alt_is_down(void)
 static void free_image(SwitcherEntry *entry)
 {
     if (entry->image != None) XFreePixmap(wm.display, entry->image);
+    snapshot_bytes -= entry->bytes;
+    entry->bytes = 0U;
     entry->image = None;
     entry->attempted = false;
 }
@@ -287,7 +293,17 @@ static void switcher_render(void)
         background = i == selected ? wm.bar_selected : wm.bar_item;
         draw_fill(popup, background, x, y, (unsigned int)card_width, (unsigned int)card_height);
         if (!entry->attempted) {
-            entry->image = thumbnail_snapshot(client, (unsigned int)image_width, (unsigned int)image_height);
+            uint64_t bytes = (uint64_t)(unsigned int)image_width *
+                             (unsigned int)image_height *
+                             (DefaultDepth(wm.display, wm.screen) <= 32 ? 4U : 8U);
+            if (bytes <= SNAPSHOT_BYTE_LIMIT - snapshot_bytes) {
+                entry->image = thumbnail_snapshot(client, (unsigned int)image_width,
+                                                   (unsigned int)image_height);
+                if (entry->image != None) {
+                    entry->bytes = (size_t)bytes;
+                    snapshot_bytes += entry->bytes;
+                }
+            }
             entry->attempted = true;
         }
         if (entry->image != None) {

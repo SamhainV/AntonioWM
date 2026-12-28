@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "bounded_file.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -20,6 +21,13 @@ typedef struct {
     bool no_display;
     bool terminal;
 } RawDesktopEntry;
+
+/* Shared across both catalog directories for one reload. */
+static size_t catalog_bytes;
+static size_t catalog_scanned;
+#define CATALOG_BYTE_LIMIT (16U * 1024U * 1024U)
+#define CATALOG_SCAN_LIMIT 16384U
+#define CATALOG_ENTRY_LIMIT 4096U
 
 static ApplicationEntry *entries;
 static size_t entry_count;
@@ -535,21 +543,27 @@ static bool parse_desktop_file(const char *path,
                                ApplicationEntry *result,
                                bool *visible)
 {
-    FILE *file;
     RawDesktopEntry raw;
-    char *line = NULL;
-    size_t line_capacity = 0U;
+    char *line;
+    char *contents;
+    char *cursor;
+    size_t length;
+    size_t remaining = CATALOG_BYTE_LIMIT - catalog_bytes;
     bool in_desktop_entry = false;
     bool valid = true;
 
     memset(&raw, 0, sizeof(raw));
     memset(result, 0, sizeof(*result));
     *visible = false;
-    file = fopen(path, "r");
-    if (file == NULL) {
-        return errno == ENOENT;
+    if (remaining > 256U * 1024U) remaining = 256U * 1024U;
+    contents = bounded_file_read(path, remaining, &length);
+    if (contents == NULL) {
+        /* One malformed/non-regular file must not erase the entire catalog. */
+        return errno != ENOMEM;
     }
-    while (getline(&line, &line_capacity, file) >= 0) {
+    catalog_bytes += length;
+    cursor = contents;
+    while ((line = bounded_file_line(&cursor)) != NULL) {
         char *key;
         char *value;
         char *separator;
@@ -576,11 +590,7 @@ static bool parse_desktop_file(const char *path,
             break;
         }
     }
-    if (ferror(file) != 0) {
-        valid = false;
-    }
-    free(line);
-    (void)fclose(file);
+    free(contents);
 
     if (valid && raw.type != NULL && strcmp(raw.type, "Application") == 0 &&
         !raw.hidden && !raw.no_display && raw.name != NULL &&
@@ -683,6 +693,11 @@ static bool load_directory(const char *directory, bool overrides)
         bool visible;
         int written;
 
+        if (++catalog_scanned > CATALOG_SCAN_LIMIT ||
+            catalog_bytes >= CATALOG_BYTE_LIMIT || entry_count >= CATALOG_ENTRY_LIMIT) {
+            fprintf(stderr, "AntonioWM: application catalog budget reached\n");
+            break;
+        }
         if (!desktop_filename(item->d_name)) {
             continue;
         }
@@ -741,6 +756,8 @@ bool desktop_entries_load_paths(const char *system_directory,
                                 const char *user_directory)
 {
     desktop_entries_cleanup();
+    catalog_bytes = 0U;
+    catalog_scanned = 0U;
     if (!load_directory(system_directory, false) ||
         !load_directory(user_directory, true)) {
         desktop_entries_cleanup();

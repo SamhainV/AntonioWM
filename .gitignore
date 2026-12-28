@@ -10,3 +10,5 @@
 # Credenciales y estado local de herramientas.
 /.aws/
 /.codex/
+
+/tests/__pycache__/

@@ -37,7 +37,8 @@ static bool get_atom_list(Window window,
                            count,
                            &bytes_after,
                            &data) != Success ||
-        actual_type != XA_ATOM || actual_format != 32 || data == NULL) {
+        actual_type != XA_ATOM || actual_format != 32 || bytes_after != 0UL ||
+        data == NULL) {
         if (data != NULL) {
             XFree(data);
         }
@@ -49,18 +50,22 @@ static bool get_atom_list(Window window,
     return true;
 }
 
-static bool protocol_is_supported(const Atom *protocols,
-                                  int count,
-                                  Atom wanted)
+bool hints_supports_protocol(Window window, Atom wanted)
 {
-    int index;
+    Atom *protocols = NULL;
+    unsigned long count = 0UL;
+    bool supported = false;
 
-    for (index = 0; index < count; ++index) {
+    if (!get_atom_list(window, wm.atoms.wm_protocols, &protocols, &count))
+        return false;
+    for (unsigned long index = 0UL; index < count; ++index) {
         if (protocols[index] == wanted) {
-            return true;
+            supported = true;
+            break;
         }
     }
-    return false;
+    XFree(protocols);
+    return supported;
 }
 
 void hints_refresh_transient(Client *client)
@@ -159,8 +164,6 @@ void hints_refresh_window_type(Client *client)
 void hints_refresh_focus_model(Client *client)
 {
     XWMHints *hints;
-    Atom *protocols = NULL;
-    int protocol_count = 0;
 
     if (client == NULL) {
         return;
@@ -175,18 +178,8 @@ void hints_refresh_focus_model(Client *client)
         XFree(hints);
     }
 
-    client->takes_focus = false;
-    if (XGetWMProtocols(wm.display,
-                        client->window,
-                        &protocols,
-                        &protocol_count) != 0) {
-        client->takes_focus = protocol_is_supported(protocols,
-                                                    protocol_count,
-                                                    wm.atoms.wm_take_focus);
-    }
-    if (protocols != NULL) {
-        XFree(protocols);
-    }
+    client->takes_focus = hints_supports_protocol(client->window,
+                                                  wm.atoms.wm_take_focus);
 }
 
 void hints_refresh_urgency(Client *client)

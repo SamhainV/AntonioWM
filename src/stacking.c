@@ -79,14 +79,29 @@ static size_t managed_visible_count(void)
     return count;
 }
 
-static Client *client_for_frame(Window frame)
-{
-    Client *client = client_find_any(frame);
+typedef struct {
+    Window frame;
+    Client *client;
+    int layer;
+} StackEntry;
 
-    return client != NULL && client->frame == frame ? client : NULL;
+static int compare_frame(const void *left, const void *right)
+{
+    const StackEntry *a = left;
+    const StackEntry *b = right;
+    return (a->frame > b->frame) - (a->frame < b->frame);
 }
 
-static void keep_transients_above_parents(Window *bottom_to_top, size_t count)
+/* The transaction keeps this temporary index valid. It avoids a client-list
+ * walk for every root child, layer and transient-parent comparison. */
+static const StackEntry *entry_for_frame(const StackEntry *index, size_t count,
+                                         Window frame)
+{
+    StackEntry key = {.frame = frame};
+    return bsearch(&key, index, count, sizeof(*index), compare_frame);
+}
+
+static void keep_transients_above_parents(StackEntry *bottom_to_top, size_t count)
 {
     bool changed = true;
     unsigned int pass = 0U;
@@ -96,27 +111,27 @@ static void keep_transients_above_parents(Window *bottom_to_top, size_t count)
 
         changed = false;
         for (child_index = 0U; child_index < count; ++child_index) {
-            Client *child = client_for_frame(bottom_to_top[child_index]);
+            Client *child = bottom_to_top[child_index].client;
             size_t parent_index;
 
             if (child == NULL || child->transient_for == None) {
                 continue;
             }
             for (parent_index = 0U; parent_index < count; ++parent_index) {
-                Client *parent = client_for_frame(bottom_to_top[parent_index]);
+                Client *parent = bottom_to_top[parent_index].client;
 
                 if (parent != NULL && parent->window == child->transient_for) {
                     break;
                 }
             }
             if (parent_index < count && child_index < parent_index) {
-                Window child_frame = bottom_to_top[child_index];
+                StackEntry child_entry = bottom_to_top[child_index];
                 size_t move;
 
                 for (move = child_index; move < parent_index; ++move) {
                     bottom_to_top[move] = bottom_to_top[move + 1U];
                 }
-                bottom_to_top[parent_index] = child_frame;
+                bottom_to_top[parent_index] = child_entry;
                 changed = true;
                 break;
             }
@@ -125,10 +140,13 @@ static void keep_transients_above_parents(Window *bottom_to_top, size_t count)
     }
 }
 
-void stacking_enforce(void)
+static void apply_stacking(void)
 {
     size_t wanted = managed_visible_count();
-    Window *bottom_to_top;
+    StackEntry *bottom_to_top;
+    StackEntry *index_by_frame;
+    size_t indexed = 0U;
+    Client *client;
     Window *top_to_bottom;
     Window root_return;
     Window parent_return;
@@ -143,9 +161,11 @@ void stacking_enforce(void)
         return;
     }
 
+    index_by_frame = calloc(wanted, sizeof(*index_by_frame));
     bottom_to_top = calloc(wanted, sizeof(*bottom_to_top));
     top_to_bottom = calloc(wanted, sizeof(*top_to_bottom));
-    if (bottom_to_top == NULL || top_to_bottom == NULL) {
+    if (index_by_frame == NULL || bottom_to_top == NULL || top_to_bottom == NULL) {
+        free(index_by_frame);
         free(bottom_to_top);
         free(top_to_bottom);
         return;
@@ -157,31 +177,38 @@ void stacking_enforce(void)
                    &parent_return,
                    &children,
                    &child_count) == 0) {
+        free(index_by_frame);
         free(bottom_to_top);
         free(top_to_bottom);
         return;
     }
 
+    for (client = wm.clients; client != NULL; client = client->next) {
+        if (client->visible && client->frame != None) {
+            index_by_frame[indexed++] = (StackEntry){client->frame, client,
+                                                     client_layer(client)};
+        }
+    }
+    if (wm.taskbar_window != None) {
+        index_by_frame[indexed++] = (StackEntry){wm.taskbar_window, NULL, 4};
+    }
+    if (menu_is_open() && wm.menu_window != None) {
+        index_by_frame[indexed++] = (StackEntry){wm.menu_window, NULL, 4};
+    }
+    qsort(index_by_frame, indexed, sizeof(*index_by_frame), compare_frame);
     for (layer = 0; layer <= 5; ++layer) {
         for (index = 0U; index < child_count; ++index) {
-            Client *client = client_for_frame(children[index]);
-
-            if (client != NULL && client->visible &&
-                client_layer(client) == layer && count < wanted) {
-                bottom_to_top[count++] = client->frame;
-            } else if (layer == 4 &&
-                       (children[index] == wm.taskbar_window ||
-                        (menu_is_open() &&
-                         children[index] == wm.menu_window)) &&
-                       count < wanted) {
-                bottom_to_top[count++] = children[index];
+            const StackEntry *entry = entry_for_frame(index_by_frame, indexed,
+                                                       children[index]);
+            if (entry != NULL && entry->layer == layer && count < wanted) {
+                bottom_to_top[count++] = *entry;
             }
         }
     }
 
     keep_transients_above_parents(bottom_to_top, count);
     for (index = 0U; index < count; ++index) {
-        top_to_bottom[index] = bottom_to_top[count - index - 1U];
+        top_to_bottom[index] = bottom_to_top[count - index - 1U].frame;
     }
     if (count > 1U) {
         XRestackWindows(wm.display, top_to_bottom, (int)count);
@@ -190,11 +217,30 @@ void stacking_enforce(void)
     if (children != NULL) {
         XFree(children);
     }
+    free(index_by_frame);
     free(bottom_to_top);
     free(top_to_bottom);
     ewmh_update_client_list();
     task_preview_raise();
     switcher_raise();
+}
+
+/* No other X connection can observe intermediate stacking inside a server
+ * transaction. Desktop switches request this once per changed window: apply
+ * the final order once, before releasing the outer grab. */
+static bool stacking_pending;
+
+void stacking_flush(void)
+{
+    if (!stacking_pending) return;
+    stacking_pending = false;
+    apply_stacking();
+}
+
+void stacking_enforce(void)
+{
+    stacking_pending = true;
+    if (!x11_transaction_active()) stacking_flush();
 }
 
 void stacking_raise(Client *client)
