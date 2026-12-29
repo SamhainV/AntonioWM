@@ -9,3 +9,18 @@ Worktree `/tmp/AntonioWM-floating-launcher`, rama `feature/floating-launcher`, b
 - A medias: el observador xwininfo perdió una ventana al terminar la animación con Picom. Se recuperó el reintento acotado en el script. Falta validar esa prueba.
 - Pendientes de cierre: commits locales por fase, documentación de pruebas y revisión final. La instalación, integración y publicación siguen fuera del alcance autorizado.
 - Observación: la retirada abrupta de dos clientes durante una reconfiguración RandR produjo avisos BadWindow. La prueba aislada también los reprodujo en v0.4.16. Se conserva el caso opcional AWM_ABRUPT=1.
+
+## 30 de diciembre · Puntos de recuperación
+
+- `835eeb4` guarda prototipos y registro inicial.
+- `50a58ac` guarda catálogo y configuración.
+- `3f07364` integra la interfaz y los servicios comunes.
+- `c63bd89` incorpora las seis paletas.
+
+Se ha reanudado únicamente la validación con Picom sobre el ejecutable conservado, sin recompilar. SHA-256 del ejecutable GCC: `9dfec0616ba10fa8309ef6e2c9cd1e608067ba625ede14fb0275db52ae5bdf15`.
+
+## 30 de diciembre · Validación final
+
+El ensayo pendiente terminó con código 0. Se completaron 21 ciclos animados con Picom y se mantuvieron estables las tres mediciones de recursos X11, memoria y descriptores. Los procesos de pruebas finalizaron. La corrección del observador queda guardada en las pruebas de integración.
+
+Se conservaron los resultados válidos de las compilaciones y los ensayos previos sin repetirlos. La guía y las ocho capturas están en [docs/launcher](docs/launcher/README.md). El [informe de pruebas](docs/launcher/TESTS.md) registra las mediciones, el alcance de Valgrind y la incidencia heredada durante la retirada abrupta de clientes.
