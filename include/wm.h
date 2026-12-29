@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#define AWM_CATALOG_LIMIT 4096U
 #define AWM_RUNTIME_MAX_LAUNCHERS 16U
 #define AWM_RUNTIME_MAX_AUTOSTART 16U
 #define AWM_RUNTIME_MAX_DESKTOPS 16U
@@ -25,6 +26,11 @@ typedef struct {
 } LauncherConfig;
 
 typedef struct {
+    struct {
+        char key[48], value[512];
+    } ui[96];
+    size_t ui_count;
+    char config_path[AWM_RUNTIME_PATH_LENGTH];
     char terminal[AWM_RUNTIME_COMMAND_LENGTH];
     char screenshot_command[AWM_RUNTIME_COMMAND_LENGTH];
     char system_logout_command[AWM_RUNTIME_COMMAND_LENGTH];
@@ -63,6 +69,7 @@ typedef enum {
 
 typedef struct {
     char *identifier;
+    char *comment;
     char *name;
     char *command;
     char *icon_path;
@@ -397,7 +404,7 @@ void monitor_primary(Monitor *monitor);
 bool monitor_handle_event(XEvent *event);
 
 /* runtime_config.c */
-void runtime_config_load(void);
+bool runtime_config_load(void);
 
 /* autostart.c */
 bool autostart_consume_restart_marker(void);
