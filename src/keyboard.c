@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "popup.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -130,6 +131,7 @@ void keyboard_grab_keys(void)
     update_numlock_mask();
     XUngrabKey(wm.display, AnyKey, AnyModifier, wm.root);
 
+    if (ui.key != NoSymbol) grab_key(ui.key, ui.modifiers);
     grab_key(AWM_CYCLE_KEY, AWM_ALT_MOD);
     grab_key(AWM_CYCLE_KEY, AWM_ALT_MOD | ShiftMask);
     grab_key(AWM_CLOSE_KEY, AWM_ALT_MOD);
@@ -161,6 +163,10 @@ void keyboard_handle_keypress(XKeyEvent *event)
     unsigned int keyboard_desktops;
 
     wm.last_event_time = event->time;
+    if (ui.key != NoSymbol && symbol == ui.key && modifiers == ui.modifiers) {
+        popup_show(APPLICATIONS);
+        return;
+    }
 
     keyboard_desktops = wm.desktop_count < 9U ? wm.desktop_count : 9U;
     for (desktop = 0U; desktop < keyboard_desktops; ++desktop) {

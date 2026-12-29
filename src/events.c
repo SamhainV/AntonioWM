@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "popup.h"
 #include "config.h"
 
 static Bool destroy_for_client(Display *display, XEvent *queued, XPointer data)
@@ -323,6 +324,7 @@ static void refresh_screen_layout(bool refresh_monitors)
     ewmh_recalculate_workarea();
     stacking_enforce();
     taskbar_update();
+    popup_close();
     menu_reconfigure();
 }
 
@@ -373,6 +375,7 @@ static void handle_map_notify(const XMapEvent *event)
 
 static void dispatch_event(XEvent *event)
 {
+    if (popup_event(event)) return;
     if (switcher_handle_event(event)) return;
     if (monitor_handle_event(event)) {
         refresh_screen_layout(true);

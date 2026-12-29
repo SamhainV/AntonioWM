@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "popup.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -193,6 +194,7 @@ static bool show_desktop_in_stacking_order(unsigned int desktop)
 
 void desktop_switch(unsigned int desktop)
 {
+    popup_close();
     Client *client;
     Client *candidate;
     unsigned int old_desktop;
