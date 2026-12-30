@@ -682,22 +682,10 @@ void menu_cleanup(void)
     }
 }
 
-void menu_toggle(Time time)
+static bool grab_menu(Time time)
 {
     int pointer_result;
     int keyboard_result;
-
-    task_preview_cancel();
-    if (open_menu) {
-        menu_close();
-        return;
-    }
-    if (wm.menu_window == None || !wm.config.taskbar_enabled) {
-        return;
-    }
-    set_view(MENU_VIEW_MAIN);
-    XMapRaised(wm.display, wm.menu_window);
-    XSync(wm.display, False);
     pointer_result = XGrabPointer(wm.display,
                                   wm.root,
                                   False,
@@ -729,6 +717,40 @@ void menu_toggle(Time time)
             XUngrabKeyboard(wm.display, time);
             keyboard_grabbed = false;
         }
+        return false;
+    }
+    return true;
+}
+
+void menu_suspend_input(void)
+{
+    pointer_grabbed = keyboard_grabbed = false;
+    has_press = false;
+}
+
+void menu_resume_input(void)
+{
+    if (open_menu && !grab_menu(CurrentTime))
+        menu_close();
+}
+
+void menu_toggle(Time time)
+{
+    if (screenshot_fd() >= 0)
+        return;
+
+    task_preview_cancel();
+    if (open_menu) {
+        menu_close();
+        return;
+    }
+    if (wm.menu_window == None || !wm.config.taskbar_enabled) {
+        return;
+    }
+    set_view(MENU_VIEW_MAIN);
+    XMapRaised(wm.display, wm.menu_window);
+    XSync(wm.display, False);
+    if (!grab_menu(time)) {
         XUnmapWindow(wm.display, wm.menu_window);
         return;
     }
@@ -1005,7 +1027,10 @@ bool menu_handle_keypress(XKeyEvent *event)
     }
     wm.last_event_time = event->time;
     symbol = XLookupKeysym(event, 0);
-    if (symbol == XK_Escape) {
+    if (symbol == AWM_SCREENSHOT_KEY &&
+        keyboard_clean_modifiers(event->state) == AWM_SCREENSHOT_MOD) {
+        screenshot_overlay();
+    } else if (symbol == XK_Escape) {
         menu_close();
     } else if (symbol == XK_Up || symbol == XK_KP_Up) {
         selected_index = has_selection

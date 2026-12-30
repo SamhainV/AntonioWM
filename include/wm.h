@@ -492,6 +492,11 @@ void keyboard_ungrab_keys(void);
 void keyboard_handle_keypress(XKeyEvent *event);
 void keyboard_refresh_mapping(XMappingEvent *event);
 unsigned int keyboard_clean_modifiers(unsigned int state);
+int screenshot_fd(void);
+void screenshot_finish(void);
+void screenshot_overlay(void);
+void menu_suspend_input(void);
+void menu_resume_input(void);
 void command_spawn(const char *command);
 
 /* mouse.c */

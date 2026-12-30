@@ -305,6 +305,7 @@ static int row_height(void)
 }
 void popup_show(enum ScreenKind kind)
 {
+    if (screenshot_fd() >= 0) return;
     if (kind == APPLICATIONS && !ui.enabled)
         return;
     if (kind == CONFIRM)
@@ -402,6 +403,13 @@ void popup_show(enum ScreenKind kind)
     p.opened = g_get_monotonic_time();
     opacity(ui.animate ? .35 : 1);
     XMapRaised(wm.display, p.win);
+    popup_resume_input();
+}
+
+void popup_resume_input(void)
+{
+    if (!p.win)
+        return;
     if (XGrabKeyboard(wm.display, p.win, False, GrabModeAsync, GrabModeAsync, CurrentTime) !=
             GrabSuccess ||
         XGrabPointer(wm.display, p.win, False,
@@ -850,12 +858,14 @@ static void dismiss(void)
 }
 static void keypress(XKeyEvent *e)
 {
-    /* The popup owns the keyboard. Release it before starting a selector
-     * or dispatching a Super shortcut (Return would activate a result). */
+    /* Only the selector leaves the popup mapped. */
     KeySym base = XLookupKeysym(e, 0);
     unsigned int mods = keyboard_clean_modifiers(e->state);
-    if ((base == AWM_SCREENSHOT_KEY && mods == AWM_SCREENSHOT_MOD) ||
-        (mods == AWM_SUPER_MOD && (base == AWM_TERMINAL_KEY || base == AWM_MAXIMIZE_KEY ||
+    if (base == AWM_SCREENSHOT_KEY && mods == AWM_SCREENSHOT_MOD) {
+        screenshot_overlay();
+        return;
+    }
+    if ((mods == AWM_SUPER_MOD && (base == AWM_TERMINAL_KEY || base == AWM_MAXIMIZE_KEY ||
                                    base == AWM_FULLSCREEN_KEY)) ||
         (mods == AWM_RESTART_MOD && base == AWM_RESTART_KEY) ||
         ((mods == AWM_DESKTOP_MOD || mods == AWM_SEND_DESKTOP_MOD) &&

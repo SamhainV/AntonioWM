@@ -387,7 +387,7 @@ bool wm_initialize(int argc, char **argv)
 void wm_run(void)
 {
     while (wm.running && stop_requested == 0) {
-        struct pollfd descriptors[2];
+        struct pollfd descriptors[3];
         int result;
         unsigned int processed = 0U;
 
@@ -414,6 +414,10 @@ void wm_run(void)
         /* XSync in rendering/release can read events into Xlib while draining
          * the socket. Never poll a now-empty fd with queued input left over. */
         if (XPending(wm.display) > 0) {
+            /* A busy X queue must not starve selector completion. */
+            struct pollfd capture = {screenshot_fd(), POLLIN, 0};
+            if (capture.fd >= 0 && poll(&capture, 1, 0) > 0)
+                screenshot_finish();
             continue;
         }
 
@@ -427,7 +431,10 @@ void wm_run(void)
                 timeout = preview_timeout;
             }
             if (popup_timeout >= 0 && popup_timeout < timeout) timeout = popup_timeout;
-            result = poll(descriptors, 2U, timeout);
+            descriptors[2] = (struct pollfd){screenshot_fd(), POLLIN, 0};
+            result = poll(descriptors, 3U, timeout);
+            if (result > 0 && descriptors[2].revents)
+                screenshot_finish();
         }
         if (result == 0) {
             x11_transaction_begin();
@@ -454,6 +461,7 @@ void wm_cleanup(void)
     switcher_cleanup();
     keyboard_ungrab_keys();
     menu_cleanup();
+    screenshot_finish();
     tray_cleanup();
     task_preview_cancel();
     client_cleanup_all();

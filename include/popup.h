@@ -26,6 +26,7 @@ bool popup_bool(const char *key, bool fallback);
 void popup_configure(void);
 void popup_initialize(void);
 void popup_show(enum ScreenKind kind);
+void popup_resume_input(void);
 void popup_close(void);
 void popup_cleanup(void);
 bool popup_event(XEvent *event);
