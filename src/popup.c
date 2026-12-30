@@ -164,6 +164,11 @@ static bool reload_tick(void)
         bool desc = ui.description, enabled = ui.enabled;
         memcpy(wm.config.ui, data.ui, sizeof data.ui);
         wm.config.ui_count = data.ui_count;
+        memcpy(wm.config.screenshot_command, data.screenshot_command,
+               sizeof data.screenshot_command);
+        memcpy(wm.config.terminal, data.terminal, sizeof data.terminal);
+        memcpy(wm.config.system_switch_user_command, data.system_switch_user_command,
+               sizeof data.system_switch_user_command);
         memcpy(wm.config.system_logout_command, data.system_logout_command,
                sizeof data.system_logout_command);
         memcpy(wm.config.system_reboot_command, data.system_reboot_command,
@@ -845,6 +850,20 @@ static void dismiss(void)
 }
 static void keypress(XKeyEvent *e)
 {
+    /* The popup owns the keyboard. Release it before starting a selector
+     * or dispatching a Super shortcut (Return would activate a result). */
+    KeySym base = XLookupKeysym(e, 0);
+    unsigned int mods = keyboard_clean_modifiers(e->state);
+    if ((base == AWM_SCREENSHOT_KEY && mods == AWM_SCREENSHOT_MOD) ||
+        (mods == AWM_SUPER_MOD && (base == AWM_TERMINAL_KEY || base == AWM_MAXIMIZE_KEY ||
+                                   base == AWM_FULLSCREEN_KEY)) ||
+        (mods == AWM_RESTART_MOD && base == AWM_RESTART_KEY) ||
+        ((mods == AWM_DESKTOP_MOD || mods == AWM_SEND_DESKTOP_MOD) &&
+         base >= XK_1 && base <= XK_9 && base - XK_1 < wm.desktop_count)) {
+        popup_close();
+        keyboard_handle_keypress(e);
+        return;
+    }
     KeySym sym = NoSymbol;
     char text[64];
     Status status;
