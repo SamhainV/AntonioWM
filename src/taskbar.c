@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "popup.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -7,6 +8,7 @@
 
 typedef enum {
     TASKBAR_SLOT_MENU = 0,
+    TASKBAR_SLOT_SEARCH,
     TASKBAR_SLOT_DESKTOP,
     TASKBAR_SLOT_LAUNCHER,
     TASKBAR_SLOT_CLIENT
@@ -124,7 +126,7 @@ static bool same_identity(const TaskbarSlot *first, const TaskbarSlot *second)
     if (first->kind != second->kind) {
         return false;
     }
-    if (first->kind == TASKBAR_SLOT_MENU) {
+    if (first->kind == TASKBAR_SLOT_MENU || first->kind == TASKBAR_SLOT_SEARCH) {
         return true;
     }
     if (first->kind == TASKBAR_SLOT_DESKTOP) {
@@ -282,15 +284,22 @@ static int layout_panel_start(int content_end, int height)
     int width;
     TaskbarSlot *slot;
 
-    available = content_end - x;
-    if (available > 0) {
-        width = minimum_int(AWM_PANEL_MENU_WIDTH, available);
-        x = append_fixed_slot(TASKBAR_SLOT_MENU, 0U, 0U, x, width);
-        draw_button(&slots[slot_count - 1U],
-                    menu_is_open() ? wm.bar_selected : wm.bar_item,
-                    AWM_NAME,
-                    true,
-                    height);
+    for (int i = 0; i < 2; ++i) {
+        bool search = ui.before ? i == 0 : i == 1;
+        if (search && !ui.button) continue;
+        available = content_end - x;
+        if (available <= 0) break;
+        width = minimum_int(search ? ui.button_width : AWM_PANEL_MENU_WIDTH, available);
+        x = append_fixed_slot(search ? TASKBAR_SLOT_SEARCH : TASKBAR_SLOT_MENU, 0U, 0U, x, width);
+        slot = &slots[slot_count - 1U];
+        if (search) x += ui.button_gap - wm.config.taskbar_gap;
+        if (!search && !*ui.brand_icon) {
+            draw_button(slot, menu_is_open() ? wm.bar_selected : wm.bar_item,
+                        ui.brand, true, height);
+        } else {
+            unsigned long bg = draw_button_background(slot, search ? ui.button_bg : wm.bar_item, height);
+            popup_panel(slot->x, width, height, !search, bg);
+        }
     }
 
     for (index = 0U; index < wm.desktop_count; ++index) {
@@ -580,7 +589,7 @@ static void taskbar_render(void)
     ewmh_get_taskbar_geometry(&x, &y, &width, &height);
     (void)x;
     (void)y;
-    required = 1U + (size_t)wm.desktop_count + launcher_count() +
+    required = 2U + (size_t)wm.desktop_count + launcher_count() +
                desktop_client_count();
     slot_count = 0U;
     if (!reserve_slots(required)) {
@@ -695,8 +704,13 @@ void taskbar_raise(void)
 
 static void activate_slot(const TaskbarSlot *slot)
 {
+    if (slot->kind == TASKBAR_SLOT_SEARCH) {
+        popup_show(APPLICATIONS);
+        return;
+    }
     if (slot->kind == TASKBAR_SLOT_MENU) {
-        menu_toggle(wm.last_event_time);
+        if (ui.classic) menu_toggle(wm.last_event_time);
+        else popup_show(SYSTEM);
         taskbar_update();
         return;
     }
@@ -796,6 +810,7 @@ bool taskbar_handle_motion(const XMotionEvent *event)
         has_hovered_slot = false;
     }
     if (changed) {
+        popup_hover(event->x_root-event->x+(slot?slot->x:0),event->y_root-event->y, slot && slot->kind==TASKBAR_SLOT_SEARCH);
         taskbar_update();
     }
     taskbar_preview_slot(slot, true);
@@ -810,6 +825,7 @@ bool taskbar_handle_enter(const XCrossingEvent *event)
         return false;
     }
     slot = slot_at(event->x);
+    popup_hover(event->x_root-event->x+(slot?slot->x:0),event->y_root-event->y, slot && slot->kind==TASKBAR_SLOT_SEARCH);
     has_hovered_slot = slot != NULL;
     if (slot != NULL) {
         hovered_slot = *slot;
@@ -824,6 +840,7 @@ bool taskbar_handle_leave(const XCrossingEvent *event)
     if (event == NULL || event->window != wm.taskbar_window) {
         return false;
     }
+    popup_hover(0,0,false);
     if (has_hovered_slot) {
         has_hovered_slot = false;
         taskbar_update();

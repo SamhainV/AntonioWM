@@ -1,4 +1,4 @@
-# AntonioWM 0.4.16 — Estabilidad y rendimiento X11
+# AntonioWM 0.4.17-dev — Lanzador flotante para X11
 
 AntonioWM es un gestor de ventanas flotante para X11, escrito desde cero en C
 con Xlib. La versión 0.4.15 incorporó un selector Alt+Tab con miniaturas reales,
@@ -8,7 +8,20 @@ miniaturas de la taskbar introducidas en 0.4.14.
 El proyecto sigue priorizando código directo y comprensible. No usa un toolkit
 gráfico, un compositor ni código procedente de otros gestores de ventanas.
 
-## Novedades de 0.4.16 (candidata)
+## Lanzador y menú de administración en desarrollo
+
+**Super+Espacio** abre Spotlight con Glass Dark. También puedes pulsar la lupa
+del panel. El botón AntonioWM abre el menú del sistema. Para cambiar el diseño
+sin reiniciar, edita `popup.layout` en `~/.config/antoniowm/config` y elige
+**AntonioWM → Recargar configuración**. Se admiten `spotlight`, `launchpad`
+e `hybrid`. Elige la paleta por separado con `popup.theme`.
+
+Consulta la [guía de configuración y las capturas](docs/launcher/README.md),
+los [seis temas](examples/themes) y las [pruebas](docs/launcher/TESTS.md).
+Las secciones históricas sobre el menú anterior describen el modo
+`system_menu.classic=true`.
+
+## Novedades de 0.4.16
 
 La integración de R5 limita las lecturas de entradas y propiedades X11, atiende los temporizadores bajo carga y agrupa las publicaciones EWMH. También corrige las ventanas visibles en todos los escritorios en LP64. Consulta las [notas de versión y regresiones conocidas](docs/0.4.16.md).
 
@@ -396,7 +409,7 @@ no se encuentra un PNG utilizable, el nombre continúa visible sin error.
 
 ```sh
 sudo apt install build-essential libx11-dev libxft-dev libfontconfig1-dev libxinerama-dev \
-    libxrandr-dev libxrender-dev libxcomposite1 zlib1g-dev pkg-config \
+    libxext-dev libcairo2-dev libglib2.0-dev libxrandr-dev libxrender-dev libxcomposite1 zlib1g-dev pkg-config \
     xserver-xephyr xterm x11-utils \
     x11-xserver-utils xdotool
 ```
@@ -419,13 +432,13 @@ sudo apt install volumeicon-alsa network-manager-gnome
 
 AntonioWM no depende de esos paquetes para compilar ni arrancar.
 
-El binario enlaza con Xlib, XRandR, Xinerama, Xft, XRender, libdl y zlib; esta última se usa
+El binario enlaza con Xlib, XRandR, Xinerama, Xft, XRender, Xext, Cairo, GLib, libm, libdl y zlib. Esta última se usa
 únicamente para descomprimir PNG. Xinerama proporciona el fallback de
 topología cuando RandR 1.5 no está disponible. `xdotool`, `x11-utils`,
 `x11-xserver-utils` —que contiene `xrandr`—, `xterm` y Xephyr sólo son
-necesarios para pruebas. Si
-`pkg-config` no está disponible, el Makefile incluye un fallback adecuado para
-las rutas estándar de Debian 13.
+necesarios para pruebas. Se requiere `pkg-config` para Cairo y GLib.
+Si se detecta `libgdk-pixbuf-2.0-dev`, se admite la carga opcional de iconos
+SVG de hicolor con el cargador SVG del sistema.
 
 ## Compilación
 

@@ -13,6 +13,7 @@
 typedef struct {
     char *name;
     char *exec;
+    char *comment;
     char *icon;
     char *categories;
     char *try_exec;
@@ -27,7 +28,6 @@ static size_t catalog_bytes;
 static size_t catalog_scanned;
 #define CATALOG_BYTE_LIMIT (16U * 1024U * 1024U)
 #define CATALOG_SCAN_LIMIT 16384U
-#define CATALOG_ENTRY_LIMIT 4096U
 
 static ApplicationEntry *entries;
 static size_t entry_count;
@@ -118,6 +118,7 @@ static bool replace_text(char **destination, const char *value)
 static void free_raw_entry(RawDesktopEntry *entry)
 {
     free(entry->name);
+    free(entry->comment);
     free(entry->exec);
     free(entry->icon);
     free(entry->categories);
@@ -438,6 +439,8 @@ static char *icon_from_directory(const char *directory, const char *name)
 static char *resolve_icon_path(const char *icon, const char *desktop_directory)
 {
     static const char *const system_directories[] = {
+        "/usr/share/icons/hicolor/128x128/apps",
+        "/usr/share/icons/hicolor/64x64/apps",
         "/usr/share/pixmaps",
         "/usr/share/icons/hicolor/48x48/apps",
         "/usr/share/icons/hicolor/32x32/apps",
@@ -502,6 +505,14 @@ static char *resolve_icon_path(const char *icon, const char *desktop_directory)
             return resolved;
         }
     }
+#ifdef AWM_SYSTEM_SVG
+    /* Only the system hicolor directory is eligible for vector rendering. */
+    char path[AWM_RUNTIME_PATH_LENGTH];
+    int written = snprintf(path, sizeof(path),
+                           "/usr/share/icons/hicolor/scalable/apps/%s.svg", icon);
+    if (written > 0 && (size_t)written < sizeof(path) && access(path, R_OK) == 0)
+        return duplicate_text(path);
+#endif
     return duplicate_text("");
 }
 
@@ -509,6 +520,7 @@ static bool set_raw_value(RawDesktopEntry *entry,
                           const char *key,
                           const char *value)
 {
+    if (strcmp(key, "Comment") == 0) return replace_text(&entry->comment, value);
     if (strcmp(key, "Name") == 0) {
         return replace_text(&entry->name, value);
     }
@@ -597,6 +609,8 @@ static bool parse_desktop_file(const char *path,
         raw.name[0] != '\0' && raw.exec != NULL && raw.exec[0] != '\0' &&
         executable_available(raw.try_exec)) {
         result->identifier = duplicate_text(identifier);
+        result->comment = raw.comment;
+        raw.comment = NULL;
         result->name = duplicate_text(raw.name);
         result->command = build_exec_command(raw.exec);
         result->icon_path = resolve_icon_path(raw.icon, directory);
@@ -607,6 +621,7 @@ static bool parse_desktop_file(const char *path,
             result->icon_path == NULL) {
             free(result->identifier);
             free(result->name);
+            free(result->comment);
             free(result->command);
             free(result->icon_path);
             memset(result, 0, sizeof(*result));
@@ -623,6 +638,7 @@ static void free_entry(ApplicationEntry *entry)
 {
     free(entry->identifier);
     free(entry->name);
+    free(entry->comment);
     free(entry->command);
     free(entry->icon_path);
     memset(entry, 0, sizeof(*entry));
@@ -694,7 +710,7 @@ static bool load_directory(const char *directory, bool overrides)
         int written;
 
         if (++catalog_scanned > CATALOG_SCAN_LIMIT ||
-            catalog_bytes >= CATALOG_BYTE_LIMIT || entry_count >= CATALOG_ENTRY_LIMIT) {
+            catalog_bytes >= CATALOG_BYTE_LIMIT || entry_count >= AWM_CATALOG_LIMIT) {
             fprintf(stderr, "AntonioWM: application catalog budget reached\n");
             break;
         }

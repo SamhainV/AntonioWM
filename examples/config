@@ -1,4 +1,4 @@
-# AntonioWM 0.4.16: ejemplo de configuracion de usuario.
+# AntonioWM 0.4.17-dev: ejemplo de configuracion de usuario.
 # Copiar como ~/.config/antoniowm/config y adaptar las rutas de iconos.
 
 terminal=xfce4-terminal
@@ -49,3 +49,18 @@ desktop.1=Trabajo
 desktop.2=Web
 desktop.3=Multimedia
 desktop.4=Otros
+
+# Recargar con AntonioWM > Recargar configuración.
+# Diseño y paleta son independientes. Véase docs/launcher/README.md.
+popup.layout=spotlight
+popup.theme=glass-dark
+popup.shortcut=Super+space
+popup.view=auto
+popup.show_favorites=true
+popup.recents=false
+popup.animate=false
+search_button.visible=true
+system_menu.classic=false
+system_menu.confirm_logout=true
+system_menu.confirm_poweroff=true
+system_menu.confirm_reboot=true

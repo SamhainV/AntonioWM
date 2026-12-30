@@ -4,6 +4,11 @@ CPPFLAGS ?=
 XFT_CFLAGS ?= $(shell pkg-config --cflags xft 2>/dev/null || \
 	printf '%s' '-I/usr/include/freetype2')
 XFT_LIBS ?= $(shell pkg-config --libs xft 2>/dev/null || printf '%s' '-lXft')
+ifneq ($(shell pkg-config --exists gdk-pixbuf-2.0 && echo yes),)
+CPPFLAGS += -DAWM_SYSTEM_SVG $(shell pkg-config --cflags gdk-pixbuf-2.0)
+LDLIBS += $(shell pkg-config --libs gdk-pixbuf-2.0)
+endif
+CPPFLAGS += $(shell pkg-config --cflags cairo glib-2.0)
 CPPFLAGS += -D_POSIX_C_SOURCE=200809L -Iinclude -I. $(XFT_CFLAGS)
 
 HARDEN_CPPFLAGS ?= -D_FORTIFY_SOURCE=2
@@ -16,10 +21,10 @@ CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 \
           -Wundef -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes
 
 LDFLAGS ?=
-LDLIBS += -lX11 -lXrandr -lXinerama $(XFT_LIBS) -lfontconfig -lXrender -lz -ldl
+LDLIBS += $(shell pkg-config --libs cairo glib-2.0) -lXext -lm -lX11 -lXrandr -lXinerama $(XFT_LIBS) -lfontconfig -lXrender -lz -ldl
 
 TARGET := antoniowm
-SOURCES := src/main.c src/x11.c src/events.c src/event_batch.c src/client.c src/client_index.c src/keyboard.c src/mouse.c \
+SOURCES := src/popup.c src/popup_config.c src/popup_worker.c src/system_menu.c src/main.c src/x11.c src/events.c src/event_batch.c src/client.c src/client_index.c src/keyboard.c src/mouse.c \
            src/desktop.c src/ewmh.c src/hints.c src/stacking.c src/draw.c \
            src/decor.c src/clock.c src/taskbar.c src/menu.c \
            src/tray.c src/desktop_entries.c src/runtime_config.c src/icon.c \
@@ -135,3 +140,12 @@ csd-smoke: all
 .PHONY: destroyed-clients-smoke
 destroyed-clients-smoke: all
 	./tests/run_destroyed_clients.sh
+
+.PHONY: popup-test popup-actions-test
+popup-actions-test:
+	@mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Werror -o build/popup-actions tests/popup_actions.c src/system_menu.c $(LDLIBS)
+	./build/popup-actions
+
+popup-test: all test-client popup-actions-test
+	./tests/popup_x11.sh

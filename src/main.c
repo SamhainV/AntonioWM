@@ -1,4 +1,6 @@
 #include "wm.h"
+#include "popup.h"
+#include <cairo.h>
 #include "config.h"
 
 #include <X11/cursorfont.h>
@@ -296,6 +298,7 @@ bool wm_initialize(int argc, char **argv)
                 "el menu se iniciara vacio\n",
                 AWM_NAME);
     }
+    popup_configure();
     if (!taskbar_initialize()) {
         desktop_entries_cleanup();
         draw_cleanup();
@@ -349,6 +352,7 @@ bool wm_initialize(int argc, char **argv)
         perror(AWM_NAME ": sigaction(SIGTERM)");
     }
 
+    popup_initialize();
     keyboard_grab_keys();
     x11_transaction_begin();
     scan_existing_windows();
@@ -383,7 +387,7 @@ bool wm_initialize(int argc, char **argv)
 void wm_run(void)
 {
     while (wm.running && stop_requested == 0) {
-        struct pollfd descriptor;
+        struct pollfd descriptors[3];
         int result;
         unsigned int processed = 0U;
 
@@ -406,15 +410,19 @@ void wm_run(void)
             break;
         }
 
+        int popup_timeout = popup_tick();
         /* XSync in rendering/release can read events into Xlib while draining
          * the socket. Never poll a now-empty fd with queued input left over. */
         if (XPending(wm.display) > 0) {
+            /* A busy X queue must not starve selector completion. */
+            struct pollfd capture = {screenshot_fd(), POLLIN, 0};
+            if (capture.fd >= 0 && poll(&capture, 1, 0) > 0)
+                screenshot_finish();
             continue;
         }
 
-        descriptor.fd = ConnectionNumber(wm.display);
-        descriptor.events = POLLIN;
-        descriptor.revents = 0;
+        descriptors[0] = (struct pollfd){ConnectionNumber(wm.display), POLLIN, 0};
+        descriptors[1] = (struct pollfd){popup_signal_fd(), POLLIN, 0};
         {
             int timeout = clock_next_timeout_ms();
             int preview_timeout = task_preview_next_timeout_ms();
@@ -422,7 +430,11 @@ void wm_run(void)
             if (preview_timeout >= 0 && preview_timeout < timeout) {
                 timeout = preview_timeout;
             }
-            result = poll(&descriptor, 1U, timeout);
+            if (popup_timeout >= 0 && popup_timeout < timeout) timeout = popup_timeout;
+            descriptors[2] = (struct pollfd){screenshot_fd(), POLLIN, 0};
+            result = poll(descriptors, 3U, timeout);
+            if (result > 0 && descriptors[2].revents)
+                screenshot_finish();
         }
         if (result == 0) {
             x11_transaction_begin();
@@ -445,9 +457,11 @@ void wm_cleanup(void)
 
     x11_transaction_begin();
     events_reap_destroyed(NULL);
+    popup_cleanup();
     switcher_cleanup();
     keyboard_ungrab_keys();
     menu_cleanup();
+    screenshot_finish();
     tray_cleanup();
     task_preview_cancel();
     client_cleanup_all();
@@ -533,6 +547,7 @@ int main(int argc, char **argv)
     wm_cleanup();
     /* Xft and its display callbacks have released their fonts by this point.
      * Release Fontconfig's process-wide cache before normal process exit. */
+    cairo_debug_reset_static_data();
     FcFini();
     return EXIT_SUCCESS;
 }

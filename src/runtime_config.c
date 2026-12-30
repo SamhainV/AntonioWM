@@ -394,7 +394,18 @@ static void apply_value(const char *key,
     bool boolean;
     long number;
 
-    if (strcmp(key, "desktop.count") == 0) {
+    if (strncmp(key, "popup.", 6) == 0 || strncmp(key, "system_menu.", 12) == 0 ||
+        strncmp(key, "search_button.", 14) == 0) {
+        size_t i = wm.config.ui_count;
+        if (i >= 96 || strlen(key) >= sizeof(wm.config.ui[i].key) ||
+            strlen(value) >= sizeof(wm.config.ui[i].value)) {
+            invalid_value(key, line_number);
+            return;
+        }
+        strcpy(wm.config.ui[i].key, key);
+        strcpy(wm.config.ui[i].value, value);
+        ++wm.config.ui_count;
+    } else if (strcmp(key, "desktop.count") == 0) {
         if (parse_number(value, 1L, (long)AWM_RUNTIME_MAX_DESKTOPS, &number)) {
             wm.config.desktop_count = (unsigned int)number;
         } else {
@@ -521,7 +532,7 @@ static void apply_value(const char *key,
     }
 }
 
-void runtime_config_load(void)
+bool runtime_config_load(void)
 {
     char path[AWM_RUNTIME_PATH_LENGTH];
     char directory[AWM_RUNTIME_PATH_LENGTH];
@@ -533,8 +544,9 @@ void runtime_config_load(void)
 
     load_defaults();
     if (!build_config_path(path, sizeof(path))) {
-        return;
+        return false;
     }
+    strcpy(wm.config.config_path, path);
     contents = bounded_file_read(path, 1024U * 1024U, &length);
     if (contents == NULL) {
         if (errno != ENOENT) {
@@ -544,7 +556,7 @@ void runtime_config_load(void)
                     path,
                     strerror(errno));
         }
-        return;
+        return false;
     }
     config_directory(path, directory, sizeof(directory));
 
@@ -578,4 +590,5 @@ void runtime_config_load(void)
     }
     free(contents);
     fprintf(stdout, "%s: configuracion cargada desde %s\n", AWM_NAME, path);
+    return true;
 }

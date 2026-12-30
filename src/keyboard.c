@@ -1,7 +1,11 @@
 #include "wm.h"
+#include "popup.h"
 #include "config.h"
 
 #include <stdio.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/wait.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,7 +79,24 @@ static void grab_key(KeySym symbol, unsigned int modifiers)
     }
 }
 
-void command_spawn(const char *command)
+static int capture_fd = -1;
+
+int screenshot_fd(void)
+{
+    return capture_fd;
+}
+
+void screenshot_finish(void)
+{
+    if (capture_fd < 0)
+        return;
+    close(capture_fd);
+    capture_fd = -1;
+    popup_resume_input();
+    menu_resume_input();
+}
+
+static void spawn_command(const char *command, int notify)
 {
     if (command == NULL || command[0] == '\0') {
         return;
@@ -86,6 +107,8 @@ void command_spawn(const char *command)
 
         if (child < 0) {
             perror(AWM_NAME ": fork");
+            if (notify >= 0)
+                close(notify);
             return;
         }
 
@@ -100,11 +123,53 @@ void command_spawn(const char *command)
             sigemptyset(&default_action.sa_mask);
             (void)sigaction(SIGCHLD, &default_action, NULL);
             (void)setsid();
+            if (notify >= 0) {
+                /* The WM ignores SIGCHLD. Only this monitor waits, and
+                 * xclip's persistent selection owner never inherits the pipe. */
+                close(capture_fd);
+                pid_t shell = fork();
+                if (shell < 0)
+                    _exit(127);
+                if (shell > 0) {
+                    while (waitpid(shell, NULL, 0) < 0 && errno == EINTR) {}
+                    _exit(0);
+                }
+                close(notify);
+            }
             execl("/bin/sh", "sh", "-c", command, (char *)NULL);
             perror(AWM_NAME ": no se pudo ejecutar el comando");
             _exit(127);
         }
+        if (notify >= 0)
+            close(notify);
     }
+}
+
+void command_spawn(const char *command)
+{
+    spawn_command(command, -1);
+}
+
+void screenshot_overlay(void)
+{
+    int ends[2];
+    if (capture_fd >= 0 || !wm.config.screenshot_command[0])
+        return;
+    if (pipe(ends) < 0) {
+        perror(AWM_NAME ": pipe");
+        return;
+    }
+    if (fcntl(ends[0], F_SETFD, FD_CLOEXEC) < 0) {
+        close(ends[0]);
+        close(ends[1]);
+        return;
+    }
+    capture_fd = ends[0];
+    menu_suspend_input();
+    XUngrabKeyboard(wm.display, CurrentTime);
+    XUngrabPointer(wm.display, CurrentTime);
+    XSync(wm.display, False);
+    spawn_command(wm.config.screenshot_command, ends[1]);
 }
 
 static void spawn_terminal(void)
@@ -130,6 +195,7 @@ void keyboard_grab_keys(void)
     update_numlock_mask();
     XUngrabKey(wm.display, AnyKey, AnyModifier, wm.root);
 
+    if (ui.key != NoSymbol) grab_key(ui.key, ui.modifiers);
     grab_key(AWM_CYCLE_KEY, AWM_ALT_MOD);
     grab_key(AWM_CYCLE_KEY, AWM_ALT_MOD | ShiftMask);
     grab_key(AWM_CLOSE_KEY, AWM_ALT_MOD);
@@ -161,6 +227,10 @@ void keyboard_handle_keypress(XKeyEvent *event)
     unsigned int keyboard_desktops;
 
     wm.last_event_time = event->time;
+    if (ui.key != NoSymbol && symbol == ui.key && modifiers == ui.modifiers) {
+        popup_show(APPLICATIONS);
+        return;
+    }
 
     keyboard_desktops = wm.desktop_count < 9U ? wm.desktop_count : 9U;
     for (desktop = 0U; desktop < keyboard_desktops; ++desktop) {

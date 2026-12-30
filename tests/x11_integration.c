@@ -1,4 +1,5 @@
 #include "wm.h"
+#include "config.h"
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
 #include <assert.h>
@@ -133,7 +134,7 @@ static void net_icon(Window w, unsigned long color)
     pause_ms(100);
 }
 static Window panel(void) { Window w = named("AntonioWM Panel", true); assert(w); return w; }
-static int task_start(void) { return 100 + (int)desktop_count * 30; }
+static int task_start(void) { return 100 + 34 + AWM_TASKBAR_GAP + (int)desktop_count * 30; }
 static void hover(int index)
 {
     XWindowAttributes a; XGetWindowAttributes(wm.display, panel(), &a);

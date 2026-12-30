@@ -253,6 +253,8 @@ EOF
 
 cat >"$TEST_TMP/config" <<'EOF'
 terminal=test-terminal
+system_menu.classic=true
+search_button.visible=false
 taskbar.enabled=true
 taskbar.height=30
 taskbar.gap=3
