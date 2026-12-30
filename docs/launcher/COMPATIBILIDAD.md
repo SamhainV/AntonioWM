@@ -12,7 +12,7 @@ En Xephyr el ejecutable original, idéntico al candidato por SHA-256, entregó 1
 screenshot.command=maim -s | xclip -selection clipboard -t image/png -i
 ```
 
-Además, los nuevos diálogos consumían las pulsaciones mientras tenían el teclado. Ahora liberan la entrada y delegan la captura, Super+Intro, maximización, pantalla completa, reinicio interno y atajos de escritorio al manejador habitual. Antes Super+Intro podía activar el resultado seleccionado. Se probaron captura y terminal con el lanzador abierto. Alt+Tab conserva su tratamiento y Alt+F4 no se reenvía desde el diálogo a la ventana que queda detrás.
+Además, los nuevos diálogos consumían las pulsaciones mientras tenían el teclado. En a928ebc cerraban la ventana para delegar la captura, Super+Intro, maximización, pantalla completa, reinicio interno y atajos de escritorio al manejador habitual. Antes Super+Intro podía activar el resultado seleccionado. Se probaron captura y terminal con el lanzador abierto. Alt+Tab conserva su tratamiento y Alt+F4 no se reenvía desde el diálogo a la ventana que queda detrás.
 
 ## Configuración y menús
 
@@ -40,3 +40,5 @@ WM_BINARY="$PWD/antoniowm" sh tests/run_x11_integration.sh
 - Integración X11 superada. El observador de píxeles ahora cuenta el ancho de la lupa y su separación. Se verificaron iconos ARGB y alternativas, miniaturas, minimizar y restaurar, foco, Alt+Tab, pantalla completa, escritorios 1/4/6/16, migración de 16 a 4 y reinicios con clientes abiertos. XRes se mantuvo en 124 recursos tras 40 ciclos.
 
 Queda pendiente la validación física en LightDM con los dos monitores, los programas reales y el pegado en una aplicación. Estas pruebas dirigidas no certifican todas las combinaciones de hardware, teclados y aplicaciones.
+
+La [tercera prueba de capturas](CAPTURAS.md) actualiza el tratamiento del atajo y el perfil privado.

@@ -121,3 +121,5 @@ La posición admite before o after respecto al botón AntonioWM. La anchura admi
 ## Compatibilidad con 0.4.16
 
 Consulta el [informe de compatibilidad](COMPATIBILIDAD.md) para distinguir la recarga de comandos del reinicio interno y comprobar la captura regional.
+
+Consulta las [pruebas de captura con el lanzador visible](CAPTURAS.md) y el diagnóstico del portapapeles.

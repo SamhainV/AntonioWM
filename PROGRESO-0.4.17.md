@@ -24,3 +24,11 @@ Se ha reanudado únicamente la validación con Picom sobre el ejecutable conserv
 El ensayo pendiente terminó con código 0. Se completaron 21 ciclos animados con Picom y se mantuvieron estables las tres mediciones de recursos X11, memoria y descriptores. Los procesos de pruebas finalizaron. La corrección del observador queda guardada en las pruebas de integración.
 
 Se conservaron los resultados válidos de las compilaciones y los ensayos previos sin repetirlos. La guía y las ocho capturas están en [docs/launcher](docs/launcher/README.md). El [informe de pruebas](docs/launcher/TESTS.md) registra las mediciones, el alcance de Valgrind y la incidencia heredada durante la retirada abrupta de clientes.
+
+## Tercera prueba independiente · captura regional
+
+El commit 90b1c59 conserva la ventana durante la selección y recupera ambos dispositivos de forma asíncrona. El ejecutable anterior perdió la ventana de Spotlight en la prueba de control. La compilación limpia y la incremental coinciden en SHA-256 `3263c5ef68dad03a6b5d996e175aa20037397cbd1362b0e49a9eb0d64cabf4e1`.
+
+En Xephyr sin compositor y con Picom XRender se verificaron en total 20 selecciones y 10 cancelaciones sobre tres diseños y dos menús, con 7 descriptores del gestor tras cada acción. Se compararon los píxeles y el contenido de CLIPBOARD. La tubería temporizada actualizó la imagen en ambas sesiones. El incidente físico del portapapeles sigue sin causa demostrada. Véase [diagnóstico y reproducción](docs/launcher/CAPTURAS.md).
+
+Candidato independiente en `/home/amr/AntonioWM-candidate-0.4.17-prueba3`. La prueba de los scripts utilizó rutas temporales y --version. Queda pendiente el inicio manual mediante LightDM. No se ha armado la sesión ni sustituido el binario de desarrollo o los candidatos anteriores.
