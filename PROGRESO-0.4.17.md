@@ -31,4 +31,6 @@ El commit 90b1c59 conserva la ventana durante la selección y recupera ambos dis
 
 En Xephyr sin compositor y con Picom XRender se verificaron en total 20 selecciones y 10 cancelaciones sobre tres diseños y dos menús, con 7 descriptores del gestor tras cada acción. Se compararon los píxeles y el contenido de CLIPBOARD. La tubería temporizada actualizó la imagen en ambas sesiones. El incidente físico del portapapeles sigue sin causa demostrada. Véase [diagnóstico y reproducción](docs/launcher/CAPTURAS.md).
 
-Candidato independiente en `/home/amr/AntonioWM-candidate-0.4.17-prueba3`. La prueba de los scripts utilizó rutas temporales y --version. Queda pendiente el inicio manual mediante LightDM. No se ha armado la sesión ni sustituido el binario de desarrollo o los candidatos anteriores.
+## Cierre de 0.4.17
+
+Spotlight y el menú del sistema se validaron en hardware real, incluidas las capturas regionales, el portapapeles y la recuperación de las preferencias habituales. Launchpad e Hybrid Glass superaron las pruebas automatizadas y quedan pendientes de validación física adicional.

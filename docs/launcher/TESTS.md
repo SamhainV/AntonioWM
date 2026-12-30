@@ -1,6 +1,8 @@
-# Validación de AntonioWM 0.4.17-dev
+# Validación de AntonioWM 0.4.17
 
-Base `v0.4.16` en `cb1c047`. La interfaz está en el commit local `3f07364`. Se usaron servidores privados Xvfb de 1600 × 960 y Xephyr para el menú clásico. Se guardaron [ocho capturas](README.md) con el catálogo del equipo, cuatro con Picom y cuatro sin compositor.
+Spotlight y el menú del sistema se validaron en hardware real, incluidas las capturas regionales, el portapapeles y la recuperación de las preferencias habituales. Launchpad e Hybrid Glass superaron las pruebas automatizadas y quedan pendientes de validación física adicional.
+
+Base `v0.4.16` en `cb1c047`. La interfaz está en el commit `3f07364`. Se usaron servidores privados Xvfb de 1600 × 960 y Xephyr para el menú clásico. Se guardaron [ocho capturas](README.md) con el catálogo del equipo, cuatro con Picom y cuatro sin compositor.
 
 ## Pruebas y alcance
 
@@ -61,3 +63,9 @@ AWM_CYCLES=6 tests/popup_x11.sh valgrind --child-silent-after-fork=yes --leak-ch
 ```
 
 El contador AWM_CYCLES se añade a las 18 combinaciones iniciales. Para la variante Clang se utilizó `make CC=clang-19 check`. El binario de sanitizadores se compiló con `-O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer` y se enlazó con `-fsanitize=address,undefined`.
+
+## Integración final de 0.4.17
+
+El 31 de diciembre de 2026 se ejecutaron `make check`, las pruebas de acciones simuladas, configuración, iconos y catálogo, y 21 recargas en Xvfb por variante (sin compositor y con Picom). Las dos ejecuciones de `tests/screenshot_reload.py` en Xephyr superaron las comprobaciones de captura regional y recuperación de dispositivos en los tres diseños y ambos menús.
+
+SHA-256 del binario local de esta compilación con GCC, dependiente del entorno de construcción, `d8710e702e68e2df5a8241909bd8d7f96f23333634cec297934dd9e7f6741fc3`.

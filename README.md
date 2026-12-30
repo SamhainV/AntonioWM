@@ -1,4 +1,4 @@
-# AntonioWM 0.4.17-dev — Lanzador flotante para X11
+# AntonioWM 0.4.17 — Lanzador flotante para X11
 
 AntonioWM es un gestor de ventanas flotante para X11, escrito desde cero en C
 con Xlib. La versión 0.4.15 incorporó un selector Alt+Tab con miniaturas reales,
@@ -8,7 +8,7 @@ miniaturas de la taskbar introducidas en 0.4.14.
 El proyecto sigue priorizando código directo y comprensible. No usa un toolkit
 gráfico, un compositor ni código procedente de otros gestores de ventanas.
 
-## Lanzador y menú de administración en desarrollo
+## Novedades de 0.4.17
 
 **Super+Espacio** abre Spotlight con Glass Dark. También puedes pulsar la lupa
 del panel. El botón AntonioWM abre el menú del sistema. Para cambiar el diseño
@@ -20,6 +20,16 @@ Consulta la [guía de configuración y las capturas](docs/launcher/README.md),
 los [seis temas](examples/themes) y las [pruebas](docs/launcher/TESTS.md).
 Las secciones históricas sobre el menú anterior describen el modo
 `system_menu.classic=true`.
+
+| Spotlight | Launchpad |
+|---|---|
+| ![Lista de resultados](docs/launcher/glass/spotlight.png) | ![Cuadrícula de aplicaciones](docs/launcher/glass/launchpad.png) |
+| **Hybrid Glass** | **Menú del sistema** |
+| ![Favoritos y resultados](docs/launcher/glass/hybrid.png) | ![Acciones del sistema](docs/launcher/glass/system.png) |
+
+Spotlight y el menú del sistema se validaron en hardware real, incluidas las capturas regionales, el portapapeles y la recuperación de las preferencias habituales. Launchpad e Hybrid Glass superaron las pruebas automatizadas y quedan pendientes de validación física adicional.
+
+[Notas de versión](docs/0.4.17.md) · [Historial de cambios](CHANGELOG.md)
 
 ## Novedades de 0.4.16
 
@@ -455,7 +465,7 @@ La versión puede consultarse sin conectarse al servidor X:
 ./antoniowm -v
 ```
 
-Ambas órdenes imprimen `AntonioWM 0.4.16` y terminan correctamente
+Ambas órdenes imprimen `AntonioWM 0.4.17` y terminan correctamente
 aunque no exista `DISPLAY` o ya haya otro gestor controlando la pantalla.
 
 Objetivos disponibles:

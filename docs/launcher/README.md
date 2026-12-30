@@ -1,4 +1,6 @@
-# Lanzador de AntonioWM 0.4.17-dev
+# Lanzador de AntonioWM 0.4.17
+
+Spotlight y el menú del sistema se validaron en hardware real, incluidas las capturas regionales, el portapapeles y la recuperación de las preferencias habituales. Launchpad e Hybrid Glass superaron las pruebas automatizadas y quedan pendientes de validación física adicional.
 
 La lupa o **Super+Espacio** abre Spotlight con Glass Dark. El botón AntonioWM abre el menú de administración. Una sola ventana recibe la entrada mientras está abierta.
 
