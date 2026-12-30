@@ -23,7 +23,7 @@ popup.view=auto
 
 Guarda el archivo y elige **AntonioWM → Recargar configuración**. También se admite enviar `SIGHUP` al PID del gestor. El selector abierto se cierra, se actualizan los atajos y el panel, y la próxima apertura usa la nueva distribución. La propiedad de la raíz `_ANTONIOWM_POPUP_GENERATION` cambia tras una lectura correcta.
 
-La recarga en caliente afecta a `popup.*`, `search_button.*`, `system_menu.*` y los comandos de cierre de sesión, reinicio y apagado. Mantiene el catálogo, los clientes, los escritorios, el resto del panel y el autostart. Si falla la lectura se conserva la configuración en uso. El resto de las opciones históricas conserva su mecanismo de inicio.
+La recarga en caliente afecta a `popup.*`, `search_button.*`, `system_menu.*` y los comandos `screenshot.command`, `terminal`, `system.switch_user.command`, `system.logout.command`, `system.reboot.command` y `system.poweroff.command`. Mantiene el catálogo, los clientes, los escritorios, el resto del panel y el autostart. Si falla la lectura se conserva la configuración en uso. El resto de las opciones históricas conserva su mecanismo de inicio.
 
 Para recuperar el comportamiento anterior completo usa
 
@@ -117,3 +117,7 @@ La posición admite before o after respecto al botón AntonioWM. La anchura admi
 - El compositor decide si aplica sombras, transparencia y desenfoque. Sin compositor se dibuja un fondo opaco. La escala automática utiliza los DPI globales que comunica X11, con ajuste geométrico por monitor. Los idiomas con composición compleja dependen de XIM y de la cobertura de la fuente.
 
 [Resultados y reproducción de las pruebas](TESTS.md)
+
+## Compatibilidad con 0.4.16
+
+Consulta el [informe de compatibilidad](COMPATIBILIDAD.md) para distinguir la recarga de comandos del reinicio interno y comprobar la captura regional.
